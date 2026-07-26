@@ -296,5 +296,9 @@ I18N.register('fr', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Les prix s’additionnent dans le budget pendant tes courses. Partage une liste sur WhatsApp ou fais-la rejoindre avec un code.",
   "Next": "Suivant",
   "Skip": "Passer",
-  "Start using QuickList": "Commencer à utiliser QuickList"
+  "Start using QuickList": "Commencer à utiliser QuickList",
+
+  /* ---- share ---- */
+  "My list": "Ma liste",
+  "Shared from QuickList": "Partagé depuis QuickList"
 });

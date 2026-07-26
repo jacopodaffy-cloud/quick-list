@@ -296,5 +296,9 @@ I18N.register('tr', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Alışveriş ederken fiyatlar bütçende toplanır. Listeyi WhatsApp’ta paylaş ya da kodla katılmalarını sağla.",
   "Next": "İleri",
   "Skip": "Atla",
-  "Start using QuickList": "QuickList’i kullanmaya başla"
+  "Start using QuickList": "QuickList’i kullanmaya başla",
+
+  /* ---- share ---- */
+  "My list": "Listem",
+  "Shared from QuickList": "QuickList ile paylaşıldı"
 });

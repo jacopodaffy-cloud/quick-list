@@ -296,5 +296,9 @@ I18N.register('ru', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Цены складываются в бюджет прямо во время покупок. Поделитесь списком в WhatsApp или дайте войти по коду.",
   "Next": "Далее",
   "Skip": "Пропустить",
-  "Start using QuickList": "Начать пользоваться QuickList"
+  "Start using QuickList": "Начать пользоваться QuickList",
+
+  /* ---- share ---- */
+  "My list": "Мой список",
+  "Shared from QuickList": "Отправлено из QuickList"
 });

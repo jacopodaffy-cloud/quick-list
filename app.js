@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 61;
+const APP_VERSION_CODE = 62;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -1135,7 +1135,6 @@ async function doGoogle() {
         await SL.initialize({ google: { webClientId: WEB_CLIENT_ID, mode: 'online' } });
         doGoogle._init = true;
       }
-      console.log('[QL] native Google: initialised, opening the account sheet');
     } catch (e) { console.warn('[QL] native Google initialize failed (continuing):', (e && e.message) || e); }
     let res;
     try {
@@ -1155,8 +1154,7 @@ async function doGoogle() {
     const fbres = await c.authm.signInWithCredential(c.auth, cred);
     const u = fbres.user;
     await activateSession({ uid: u.uid, email: u.email || '', username: u.displayName || (u.email || 'You').split('@')[0], provider: 'cloud' }, { adoptGuest: true });
-    console.log('[QL] native Google: signed in', u.uid);
-    return;
+    return;   // no console logging of account identity — never log a uid/email
   }
 
   // Use browserPopupRedirectResolver explicitly so the popup works inside TWA
@@ -1946,6 +1944,49 @@ function parseQty(text) {
   }
   return { text: t, qty: qty && qty > 1 ? qty : null };
 }
+/* Filler verbs people say before an item ("add milk", "buy bread", "I need
+   eggs") in each shipped language. Stripped ONLY from spoken input — typed text
+   is left exactly as written. Kept conservative: a single leading verb, and
+   never if it would empty the phrase, so "buy" alone still adds "buy". */
+const VOICE_LEAD = {
+  en: ['add', 'buy', 'get', 'need', 'i need', 'remember', 'remember to', 'put', 'grab'],
+  it: ['aggiungi', 'compra', 'comprare', 'prendi', 'prendere', 'ricorda', 'ricordati di', 'metti', 'mi serve', 'mi servono'],
+  es: ['añade', 'añadir', 'compra', 'comprar', 'necesito', 'recuerda', 'pon', 'coge'],
+  fr: ['ajoute', 'ajouter', 'achète', 'acheter', 'prends', 'prendre', 'il faut', 'noter'],
+  de: ['füge hinzu', 'kaufe', 'kaufen', 'hol', 'holen', 'brauche', 'ich brauche', 'notiere'],
+  'pt-BR': ['adicione', 'adicionar', 'compre', 'comprar', 'preciso de', 'pegue', 'lembre de'],
+  nl: ['voeg toe', 'koop', 'kopen', 'haal', 'halen', 'ik heb nodig', 'onthoud'],
+  pl: ['dodaj', 'kup', 'kupić', 'weź', 'potrzebuję', 'zapamiętaj'],
+  ru: ['добавь', 'добавить', 'купи', 'купить', 'возьми', 'нужно', 'мне нужно'],
+  tr: ['ekle', 'al', 'almam lazım', 'ihtiyacım var', 'unutma'],
+  'zh-Hans': ['添加', '买', '购买', '需要', '记得'],
+  ja: ['追加', '買う', '買って', '必要', 'メモ'],
+  ar: ['أضف', 'اشتر', 'اشتري', 'أحتاج', 'تذكر'],
+  hi: ['जोड़ो', 'जोड़ें', 'खरीदो', 'चाहिए', 'याद रखना'],
+};
+/* Strip one leading command verb from a spoken line so "add eggs" → "eggs".
+   Runs per line, so "add milk, buy bread" cleans both once addItems splits it.
+   Uses the app's language, then falls back to English commands. */
+function stripVoiceCommands(raw) {
+  if (!raw) return raw;
+  const lang = (window.I18N && I18N.current()) || 'en';
+  const verbs = [...(VOICE_LEAD[lang] || []), ...(lang === 'en' ? [] : VOICE_LEAD.en)]
+    .sort((a, b) => b.length - a.length);   // longest first ("i need" before "need")
+  const clean = seg => {
+    let s = seg.replace(/^[\s,.:;]+/, '');
+    const low = s.toLowerCase();
+    for (const v of verbs) {
+      // whole-word for space-delimited scripts; prefix match for CJK (no spaces)
+      const boundaried = /\s$|[　-鿿]$/.test(v + ' ') ? v : v + ' ';
+      if (low.startsWith(v + ' ')) { const rest = s.slice(v.length).replace(/^[\s,.:]+/, ''); return rest || s; }
+      if (/[぀-鿿]/.test(v) && low.startsWith(v)) { const rest = s.slice(v.length).replace(/^[\s,.:]+/, ''); return rest || s; }
+    }
+    return s;
+  };
+  // Preserve the caller's separators; strip a verb at the start of each chunk.
+  return raw.split(/(\s*[,\n]\s*)/).map((part, i) => (i % 2 === 0 ? clean(part) : part)).join('');
+}
+
 function smartLine(line) {
   const done = /^\s*(?:[-*•]\s*)?\[\s*[xX]\s*\]/.test(line);
   const q = parseQty(stripMarker(line).trim());
@@ -2166,7 +2207,7 @@ async function toggleVoice() {
     $('#mic').classList.remove('listening');
     voiceHint(failure);                 // '' on a clean run
     if (failure) return;                // never commit a half-heard item
-    const txt = edPlain(edEl());
+    const txt = stripVoiceCommands(edPlain(edEl()));
     if (txt) { addItems(txt); edClear(edEl()); syncSend(); }
   };
 
@@ -2361,11 +2402,58 @@ function beginEdit(itemId) {
 }
 
 /* ====================== 6e. Share / Copy ====================== */
+/* Each palette colour → the nearest coloured-circle emoji, so the shared list
+   opens with its own identity (QuickList lists ARE colours; there are no
+   categories in the model, so the colour is the honest grouping to show). */
+const COLOR_DOT = {
+  coral: '🔴', tangerine: '🟠', amber: '🟡', lime: '🟢', emerald: '🟢',
+  teal: '🟢', sky: '🔵', indigo: '🔵', violet: '🟣', pink: '🩷',
+};
+const colorDot = hex => { const p = PALETTE.find(x => x.hex === hex); return (p && COLOR_DOT[p.id]) || '📝'; };
+
+/* A single item as a shareable line: checkbox + text (+ qty + line price). */
+function shareItemLine(l, it) {
+  const box = it.done ? '☑' : '☐';
+  let text = stripFmt(it.text) || (it.img ? '📷' : '');
+  if (it.img && it.text) text += ' 📷';
+  if (it.qty > 1) text += ` ×${it.qty}`;
+  if (it.due) text += ` ⏰ ${dueLabel(it.due)}`;
+  if (it.price) text += ` · ${money(itemCost(it), listCcy(l))}`;
+  return `${box} ${text}`;
+}
+
+/* A polished, plain-text rendering of a list — used by both "Copy as text" and
+   the WhatsApp share. Groups active items above completed ones (a real, useful
+   grouping), surfaces quantities/prices, and adds a budget summary when the
+   list has money on it. Stays pure plain text so it pastes cleanly anywhere. */
 function listToText(l) {
   const lines = [];
-  const t = l.title.trim();
-  if (t) { lines.push(t); lines.push(''); }
-  l.items.forEach(it => { const t = stripFmt(it.text) || (it.img ? '📷 Photo' : ''); lines.push((it.done ? '✓ ' : '• ') + t + (it.img && it.text ? ' 📷' : '') + (it.qty > 1 ? ` ×${it.qty}` : '') + (it.due ? ` ⏰ ${dueLabel(it.due)}` : '')); });
+  const title = stripFmt(l.title).trim() || tr('My list');
+  lines.push(`${colorDot(l.color)} ${title}`);
+
+  const active = l.items.filter(i => !i.done);
+  const done = l.items.filter(i => i.done);
+
+  if (active.length) {
+    lines.push('');
+    active.forEach(it => lines.push(shareItemLine(l, it)));
+  }
+  if (done.length) {
+    lines.push('');
+    lines.push(`✅ ${tr('Done')} (${done.length}/${l.items.length})`);
+    done.forEach(it => lines.push(shareItemLine(l, it)));
+  }
+  if (hasMoney(l)) {
+    const ccy = listCcy(l), spent = listTotal(l), bud = l.budget || 0;
+    lines.push('');
+    lines.push(bud > 0
+      ? `💰 ${money(spent, ccy)} ${tr('of {total}', { total: money(bud, ccy) })} · ${spent > bud
+          ? tr('{amount} over', { amount: money(spent - bud, ccy) })
+          : tr('{amount} left', { amount: money(bud - spent, ccy) })}`
+      : `💰 ${tr('Total')}: ${money(spent, ccy)}`);
+  }
+  lines.push('');
+  lines.push(`— ${tr('Shared from QuickList')}`);
   return lines.join('\n');
 }
 /* The WhatsApp button shares the list as text PLUS a tap-to-open join link:

@@ -296,5 +296,9 @@ I18N.register('ja', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "買い物中に価格が予算に加算されます。WhatsAppで共有したり、コードで参加してもらえます。",
   "Next": "次へ",
   "Skip": "スキップ",
-  "Start using QuickList": "QuickListを使い始める"
+  "Start using QuickList": "QuickListを使い始める",
+
+  /* ---- share ---- */
+  "My list": "マイリスト",
+  "Shared from QuickList": "QuickList で共有"
 });
