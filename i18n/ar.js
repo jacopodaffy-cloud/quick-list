@@ -294,5 +294,9 @@ I18N.register('ar', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "تُجمع الأسعار ضمن ميزانيتك أثناء التسوق. شارك القائمة على WhatsApp أو دع غيرك ينضم برمز.",
   "Next": "التالي",
   "Skip": "تخطٍ",
-  "Start using QuickList": "ابدأ استخدام QuickList"
+  "Start using QuickList": "ابدأ استخدام QuickList",
+
+  /* ---- share ---- */
+  "My list": "قائمتي",
+  "Shared from QuickList": "تمت المشاركة من QuickList"
 });

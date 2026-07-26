@@ -294,5 +294,9 @@ I18N.register('nl', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Prijzen tellen op tegen je budget tijdens het winkelen. Deel een lijst via WhatsApp of laat iemand meedoen met een code.",
   "Next": "Volgende",
   "Skip": "Overslaan",
-  "Start using QuickList": "QuickList gaan gebruiken"
+  "Start using QuickList": "QuickList gaan gebruiken",
+
+  /* ---- share ---- */
+  "My list": "Mijn lijst",
+  "Shared from QuickList": "Gedeeld via QuickList"
 });
