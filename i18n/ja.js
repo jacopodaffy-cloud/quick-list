@@ -308,5 +308,8 @@ I18N.register('ja', {
   "Open QuickList → Join → enter the code.": "QuickList を開く → 参加 → コードを入力。",
   "Have the app? Tap to open it:": "アプリがある人はタップ:",
   "No app yet?": "まだアプリがない場合:",
-  "Join and edit it with me — code": "一緒に編集しよう — コード"
+  "Join and edit it with me — code": "一緒に編集しよう — コード",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "聞いています…終わったらマイクをタップ"
 });

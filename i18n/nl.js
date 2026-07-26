@@ -306,5 +306,8 @@ I18N.register('nl', {
   "Open QuickList → Join → enter the code.": "Open QuickList → Deelnemen → voer de code in.",
   "Have the app? Tap to open it:": "Heb je de app? Tik om te openen:",
   "No app yet?": "Nog geen app?",
-  "Join and edit it with me — code": "Doe mee en bewerk mee — code"
+  "Join and edit it with me — code": "Doe mee en bewerk mee — code",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "Luisteren… tik op de microfoon als je klaar bent"
 });

@@ -308,5 +308,8 @@ I18N.register('fr', {
   "Open QuickList → Join → enter the code.": "Ouvre QuickList → Rejoindre → saisis le code.",
   "Have the app? Tap to open it:": "Tu as l’appli ? Touche pour l’ouvrir :",
   "No app yet?": "Pas encore l’appli ?",
-  "Join and edit it with me — code": "Rejoins-moi et modifie-la — code"
+  "Join and edit it with me — code": "Rejoins-moi et modifie-la — code",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "À l’écoute… touche le micro quand tu as fini"
 });

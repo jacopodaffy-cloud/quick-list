@@ -308,5 +308,8 @@ I18N.register('ru', {
   "Open QuickList → Join → enter the code.": "Откройте QuickList → Присоединиться → введите код.",
   "Have the app? Tap to open it:": "Есть приложение? Нажмите, чтобы открыть:",
   "No app yet?": "Ещё нет приложения?",
-  "Join and edit it with me — code": "Присоединяйтесь и редактируйте со мной — код"
+  "Join and edit it with me — code": "Присоединяйтесь и редактируйте со мной — код",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "Слушаю… нажмите на микрофон, когда закончите"
 });

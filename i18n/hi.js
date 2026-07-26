@@ -306,5 +306,8 @@ I18N.register('hi', {
   "Open QuickList → Join → enter the code.": "QuickList खोलें → शामिल हों → कोड डालें।",
   "Have the app? Tap to open it:": "ऐप है? खोलने के लिए टैप करें:",
   "No app yet?": "अभी तक ऐप नहीं है?",
-  "Join and edit it with me — code": "शामिल हों और मेरे साथ बदलें — कोड"
+  "Join and edit it with me — code": "शामिल हों और मेरे साथ बदलें — कोड",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "सुन रहे हैं… हो जाने पर माइक पर टैप करें"
 });

@@ -308,5 +308,8 @@ I18N.register('tr', {
   "Open QuickList → Join → enter the code.": "QuickList’i aç → Katıl → kodu gir.",
   "Have the app? Tap to open it:": "Uygulaman var mı? Açmak için dokun:",
   "No app yet?": "Henüz uygulama yok mu?",
-  "Join and edit it with me — code": "Katıl ve benimle düzenle — kod"
+  "Join and edit it with me — code": "Katıl ve benimle düzenle — kod",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "Dinliyorum… bitince mikrofona dokun"
 });

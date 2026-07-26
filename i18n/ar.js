@@ -306,5 +306,8 @@ I18N.register('ar', {
   "Open QuickList → Join → enter the code.": "افتح QuickList ← انضمام ← أدخل الرمز.",
   "Have the app? Tap to open it:": "لديك التطبيق؟ اضغط لفتحه:",
   "No app yet?": "ليس لديك التطبيق بعد؟",
-  "Join and edit it with me — code": "انضم وحرّرها معي — الرمز"
+  "Join and edit it with me — code": "انضم وحرّرها معي — الرمز",
+
+  /* ---- continuous dictation ---- */
+  "Listening… tap the mic when you’re done": "أستمع… اضغط على الميكروفون عند الانتهاء"
 });

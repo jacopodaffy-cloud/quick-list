@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 63;
+const APP_VERSION_CODE = 65;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -1977,7 +1977,6 @@ function stripVoiceCommands(raw) {
     const low = s.toLowerCase();
     for (const v of verbs) {
       // whole-word for space-delimited scripts; prefix match for CJK (no spaces)
-      const boundaried = /\s$|[　-鿿]$/.test(v + ' ') ? v : v + ' ';
       if (low.startsWith(v + ' ')) { const rest = s.slice(v.length).replace(/^[\s,.:]+/, ''); return rest || s; }
       if (/[぀-鿿]/.test(v) && low.startsWith(v)) { const rest = s.slice(v.length).replace(/^[\s,.:]+/, ''); return rest || s; }
     }
@@ -1985,6 +1984,36 @@ function stripVoiceCommands(raw) {
   };
   // Preserve the caller's separators; strip a verb at the start of each chunk.
   return raw.split(/(\s*[,\n]\s*)/).map((part, i) => (i % 2 === 0 ? clean(part) : part)).join('');
+}
+
+/* Spoken conjunctions that separate items ("milk and bread" → two items).
+   VOICE input only — typed text is never rewritten. Deliberately small: one
+   everyday word per language, because every entry is also a word that can
+   appear INSIDE an item name, and a false split is worse than no split. */
+const VOICE_AND = {
+  en: ['and'], it: ['e', 'ed'], es: ['y', 'e'], fr: ['et'], de: ['und'],
+  'pt-BR': ['e'], nl: ['en'], pl: ['i', 'oraz'], ru: ['и'], tr: ['ve'], hi: ['और'], ar: ['و'],
+};
+/* Turn one spoken utterance into addItems()-ready text:
+   1. CJK/Arabic list separators become plain commas;
+   2. trailing recogniser punctuation is dropped ("milk." → "milk");
+   3. conjunctions become commas — with a script guard for zh/ja so words that
+      merely CONTAIN 和/と (和牛, ちょっと) never get torn apart;
+   4. each resulting chunk loses its leading command verb ("add …"). */
+function voiceToItems(raw) {
+  if (!raw) return raw;
+  let s = String(raw).replace(/[、，،]/g, ',').replace(/[.。!！?？]+\s*(?=,|$)/g, '');
+  const lang = (window.I18N && I18N.current()) || 'en';
+  const words = [...(VOICE_AND[lang] || []), ...(lang === 'en' ? [] : VOICE_AND.en)];
+  for (const w of words) {
+    const escd = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    s = s.replace(new RegExp('\\s+' + escd + '\\s+', 'giu'), ', ');
+  }
+  // 和 between ideographs; と only after kanji/katakana (a hiragana left side —
+  // ちょっと, きっと — is far more likely to be part of the word itself).
+  if (lang === 'zh-Hans') s = s.replace(/([一-鿿])和(?=[一-鿿])/g, '$1, ');
+  if (lang === 'ja') s = s.replace(/([゠-ヿ一-鿿])と(?=[぀-ヿ一-鿿])/g, '$1, ');
+  return stripVoiceCommands(s);
 }
 
 function smartLine(line) {
@@ -2011,9 +2040,11 @@ function addItems(raw) {
     }
   }
   if (!added) return;
-  // container colour stays sticky (the tinted bar shows it); priority and due
-  // date are one-shot — they belong to the item you just added
-  pendingPri = null; pendingDue = null; pendingRem = false; renderPendChips();
+  // container colour stays sticky (the tinted bar shows it); priority, due
+  // date and price are one-shot — they belong to the item you just added.
+  // (pendingPrice was missing here, so one pending price silently attached
+  // itself to every later item until the list was closed.)
+  pendingPri = null; pendingDue = null; pendingRem = false; pendingPrice = null; renderPendChips();
   if (l.tidy) tidySort(l);
   touch(l); save(); buzz(8); renderDetail();
   requestAnimationFrame(() => { const d = $('#page-detail'); if (d) d.scrollTo({ top: d.scrollHeight, behavior: 'smooth' }); updateScrollbar(); });
@@ -2181,34 +2212,52 @@ async function toggleVoice() {
   rec = new SR();
   // Dictate in the language the user picked in Settings, not the browser's.
   rec.lang = (window.I18N && I18N.bcp47()) || navigator.language || 'en-US';
-  rec.interimResults = true; rec.continuous = false;
-  let finalText = '', failure = '';
+  // Continuous: recognition survives natural pauses, so several items can be
+  // dictated in one breath-paced session; the user taps the mic to finish.
+  rec.interimResults = true; rec.continuous = true;
+
+  // Dictation APPENDS to whatever is already typed — starting the mic must
+  // never wipe a half-written item out of the composer (it used to).
+  const base = edPlain(edEl());
+  let finalText = '', failure = '', maxTimer = 0;
+  const compose = interim =>
+    ((base ? base + ' ' : '') + finalText + interim).replace(/\s+/g, ' ').trimStart();
 
   rec.onstart = () => {
     listening = true;
     $('#mic').classList.add('listening');
-    voiceHint(tr('Listening… speak your item'));
+    voiceHint(tr('Listening… tap the mic when you’re done'));
     buzz(10);
+    // Never record forever if the user walks away mid-dictation: stop() after
+    // 90s — a natural end, so everything heard so far is still committed.
+    maxTimer = setTimeout(() => { try { rec.stop(); } catch (e) { } }, 90000);
   };
   rec.onresult = e => {
     let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+    for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript; }
     const el = edEl();
-    edSetText(el, (finalText + interim).replace(/\s+/g, ' ').trimStart());
+    edSetText(el, compose(interim));
     scrollCaretIntoView(el);   // a long dictation stays visible in the composer
     syncSend();
   };
   // Record the reason; onend fires straight after and used to wipe it.
   rec.onerror = ev => {
+    // A silence timeout AFTER items were heard is the natural end of a
+    // continuous dictation, not a failure — flagging it would throw away
+    // everything the user just said.
+    if (ev.error === 'no-speech' && (finalText || base)) return;
     failure = voiceErr(ev.error);
   };
   rec.onend = () => {
+    clearTimeout(maxTimer);
     listening = false;
     $('#mic').classList.remove('listening');
     voiceHint(failure);                 // '' on a clean run
     if (failure) return;                // never commit a half-heard item
-    const txt = stripVoiceCommands(edPlain(edEl()));
-    if (txt) { addItems(txt); edClear(edEl()); syncSend(); }
+    const el = edEl();
+    edSetText(el, compose(''));         // drop any dangling interim text
+    const txt = voiceToItems(edPlain(el));
+    if (txt) { addItems(txt); edClear(el); syncSend(); }
   };
 
   try {
