@@ -309,5 +309,6 @@ I18N.register('pl', {
   "Join and edit it with me — code": "Dołącz i edytuj ze mną — kod",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "Słucham… dotknij mikrofonu, gdy skończysz"
+  "Listening… tap the mic when you’re done": "Słucham… dotknij mikrofonu, gdy skończysz",
+  "{n} items": "{n} pozycji"
 });

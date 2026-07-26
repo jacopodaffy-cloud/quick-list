@@ -311,5 +311,6 @@ I18N.register('ru', {
   "Join and edit it with me — code": "Присоединяйтесь и редактируйте со мной — код",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "Слушаю… нажмите на микрофон, когда закончите"
+  "Listening… tap the mic when you’re done": "Слушаю… нажмите на микрофон, когда закончите",
+  "{n} items": "{n} пунктов"
 });

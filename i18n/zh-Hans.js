@@ -309,5 +309,6 @@ I18N.register('zh-Hans', {
   "Join and edit it with me — code": "加入并和我一起编辑 — 邀请码",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "正在聆听…说完后点击麦克风"
+  "Listening… tap the mic when you’re done": "正在聆听…说完后点击麦克风",
+  "{n} items": "{n} 项"
 });

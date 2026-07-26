@@ -311,5 +311,6 @@ I18N.register('ja', {
   "Join and edit it with me — code": "一緒に編集しよう — コード",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "聞いています…終わったらマイクをタップ"
+  "Listening… tap the mic when you’re done": "聞いています…終わったらマイクをタップ",
+  "{n} items": "{n} 件"
 });

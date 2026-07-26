@@ -309,5 +309,6 @@ I18N.register('nl', {
   "Join and edit it with me — code": "Doe mee en bewerk mee — code",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "Luisteren… tik op de microfoon als je klaar bent"
+  "Listening… tap the mic when you’re done": "Luisteren… tik op de microfoon als je klaar bent",
+  "{n} items": "{n} items"
 });

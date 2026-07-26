@@ -309,5 +309,6 @@ I18N.register('ar', {
   "Join and edit it with me — code": "انضم وحرّرها معي — الرمز",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "أستمع… اضغط على الميكروفون عند الانتهاء"
+  "Listening… tap the mic when you’re done": "أستمع… اضغط على الميكروفون عند الانتهاء",
+  "{n} items": "{n} عنصرًا"
 });

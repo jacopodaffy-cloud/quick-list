@@ -309,5 +309,6 @@ I18N.register('hi', {
   "Join and edit it with me — code": "शामिल हों और मेरे साथ बदलें — कोड",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "सुन रहे हैं… हो जाने पर माइक पर टैप करें"
+  "Listening… tap the mic when you’re done": "सुन रहे हैं… हो जाने पर माइक पर टैप करें",
+  "{n} items": "{n} आइटम"
 });

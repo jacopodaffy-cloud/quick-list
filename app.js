@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 65;
+const APP_VERSION_CODE = 66;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -2204,7 +2204,75 @@ async function ensureMic() {
   }
 }
 
+/* ---- native speech (installed app) ----
+   Android's WebView ships no Web Speech API, so inside the APK the mic button
+   drives @capacitor-community/speech-recognition instead — the same on-device
+   recogniser the keyboard mic uses. Identical UI and the same voiceToItems
+   pipeline; only the engine differs. Everything is feature-detected and
+   wrapped, so a missing/broken plugin degrades to a visible error hint, never
+   a dead button or a crash. */
+const nativeSR = () => (IS_NATIVE && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition) || null;
+let nBase = '', nTimer = 0, nBound = false;
+
+function finishNativeVoice() {
+  if (!listening) return;
+  listening = false;
+  clearTimeout(nTimer);
+  $('#mic').classList.remove('listening');
+  voiceHint('');
+  const el = edEl();
+  const now = edPlain(el);
+  // Same guard as the web engine: no dictation happened → leave whatever the
+  // user had typed untouched, never auto-submit it.
+  if (!now || now === nBase) { syncSend(); return; }
+  const txt = voiceToItems(now);
+  if (txt) { addItems(txt); edClear(el); syncSend(); }
+}
+
+async function toggleVoiceNative(P) {
+  if (listening) { try { await P.stop(); } catch (e) { } finishNativeVoice(); return; }
+  try {
+    const av = await P.available();
+    if (av && av.available === false) { toast(tr('Voice input is unavailable on this device')); return; }
+  } catch (e) { /* older plugin without available() — just try */ }
+  try {
+    const perm = await P.requestPermissions();
+    const st = perm && (perm.speechRecognition || perm.microphone);
+    if (st && st !== 'granted') { voiceHint(tr('Microphone blocked — allow it in your browser settings')); buzz(20); return; }
+  } catch (e) { /* some versions prompt inside start() instead */ }
+  if (!nBound) {
+    nBound = true;
+    // Each partial is the WHOLE utterance so far — replace, don't append.
+    P.addListener('partialResults', d => {
+      const m = d && d.matches && d.matches[0];
+      if (typeof m !== 'string') return;
+      const el = edEl();
+      edSetText(el, ((nBase ? nBase + ' ' : '') + m).replace(/\s+/g, ' ').trimStart());
+      scrollCaretIntoView(el); syncSend();
+    });
+    // Android reports when the recogniser stops on its own (end of speech).
+    P.addListener('listeningState', d => { if (!d || d.status !== 'started') finishNativeVoice(); });
+  }
+  nBase = edPlain(edEl());        // dictation appends to typed text, like the web path
+  listening = true;
+  $('#mic').classList.add('listening');
+  voiceHint(tr('Listening… tap the mic when you’re done'));
+  buzz(10);
+  clearTimeout(nTimer);
+  nTimer = setTimeout(() => { try { P.stop(); } catch (e) { } finishNativeVoice(); }, 90000);
+  try {
+    await P.start({ language: (window.I18N && I18N.bcp47()) || 'en-US', partialResults: true, popup: false });
+  } catch (e) {
+    // "No match" after silence is a natural end; anything heard is committed.
+    const had = edPlain(edEl()) !== nBase;
+    finishNativeVoice();
+    if (!had) voiceHint(tr('Didn’t catch that — tap the mic and try again'));
+  }
+}
+
 async function toggleVoice() {
+  const P = nativeSR();
+  if (P) return toggleVoiceNative(P);   // installed app → native recogniser
   if (!SR) { toast(tr("Voice input isn't supported on this browser")); return; }
   if (listening) { try { rec && rec.stop(); } catch (e) { } return; }
   if (!(await ensureMic())) return;
@@ -2255,6 +2323,10 @@ async function toggleVoice() {
     voiceHint(failure);                 // '' on a clean run
     if (failure) return;                // never commit a half-heard item
     const el = edEl();
+    // Nothing was actually dictated (mic toggled straight off, or pure
+    // silence): put the composer back exactly as it was and DON'T submit —
+    // text the user merely typed must never be committed by the mic button.
+    if (!finalText.trim()) { edSetText(el, base); syncSend(); return; }
     edSetText(el, compose(''));         // drop any dangling interim text
     const txt = voiceToItems(edPlain(el));
     if (txt) { addItems(txt); edClear(el); syncSend(); }
@@ -2519,16 +2591,27 @@ async function shareWhatsApp(id) {
       if (!wasShared) rerender();   // show the "shared" pill straight away
     } catch (e) { /* offline / rules missing — still share the text */ }
   }
-  // Same order of preference as shareMessage(): the code needs no website at
-  // all, the deep link opens the installed app directly, and the web URL is
-  // only there for someone who hasn't installed QuickList yet.
-  const invite = code ? [
-    '', '',
+  // Sharing is an INVITE to this one list, never a dump of its contents:
+  // the recipient taps the link and sees/edits the live list themselves.
+  // (It used to append the full item-by-item text, which read as "here is
+  // everything", felt like oversharing, and went stale the moment either
+  // side edited.) Link order: the code works with no website at all, the
+  // deep link opens the installed app directly, and the web URL is only a
+  // fallback for someone who hasn't installed QuickList yet.
+  // "Copy as text" still exports the full formatted list when that's wanted.
+  const title = stripFmt(l.title).trim() || tr('My list');
+  const done = l.items.filter(i => i.done).length;
+  const msg = code ? [
+    `${colorDot(l.color)} ${title} — QuickList`,
+    `🛒 ${tr('{n} items', { n: l.items.length })}${done ? ` · ✅ ${done}/${l.items.length}` : ''}`,
+    '',
     `🔑 ${tr('Join and edit it with me — code')}: ${code}`,
     `📲 ${joinDeepLink(code)}`,
     `🌐 ${APP_URL}?join=${code}`,
-  ].join('\n') : '';
-  const msg = listToText(l) + invite;
+  ].join('\n')
+    // No code (cloud off or offline): there is nothing the recipient could
+    // open, so the full text is the only meaningful thing to send.
+    : listToText(l);
   const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
   const w = window.open(url, '_blank', 'noopener');
   // Popup blockers can eat a window.open that follows a network wait — offer
@@ -3626,12 +3709,10 @@ function init() {
   $('#fmt-pri-btn').innerHTML = I.flag;
   $('#fmt-due-btn').innerHTML = I.cal;
   $('#fmt-price-btn').innerHTML = I.tag;
-  // Voice is a web/PWA feature. Android's WebView ships no speech-recognition
-  // service, so dictation cannot work inside the APK — and the app deliberately
-  // does not declare RECORD_AUDIO (see android.yml: it would block Play
-  // upgrades on API < 23 for a feature that still wouldn't work). Hide the
-  // button there rather than offer one that always fails.
-  if (!SR || IS_NATIVE) $('#mic').style.display = 'none';
+  // The mic shows whenever SOME speech engine exists: Web Speech in browsers,
+  // or the native recogniser plugin inside the installed app. Only when
+  // neither is available (e.g. Firefox without Web Speech) does it hide.
+  if (!SR && !nativeSR()) $('#mic').style.display = 'none';
 
   // Text-colour swatches for the formatting bar (same 10-colour identity palette)
   $('#fmt-colors').innerHTML = PALETTE.map(p =>

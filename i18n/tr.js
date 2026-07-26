@@ -311,5 +311,6 @@ I18N.register('tr', {
   "Join and edit it with me — code": "Katıl ve benimle düzenle — kod",
 
   /* ---- continuous dictation ---- */
-  "Listening… tap the mic when you’re done": "Dinliyorum… bitince mikrofona dokun"
+  "Listening… tap the mic when you’re done": "Dinliyorum… bitince mikrofona dokun",
+  "{n} items": "{n} öğe"
 });
