@@ -294,17 +294,5 @@ I18N.register('nl', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Prijzen tellen op tegen je budget tijdens het winkelen. Deel een lijst via WhatsApp of laat iemand meedoen met een code.",
   "Next": "Volgende",
   "Skip": "Overslaan",
-  "Start using QuickList": "QuickList gaan gebruiken",
-
-  /* ---- share ---- */
-  "My list": "Mijn lijst",
-  "Shared from QuickList": "Gedeeld via QuickList",
-
-  /* ---- share invite (code-first) ---- */
-  "Join my list “{title}” on QuickList": "Doe mee met mijn lijst “{title}” in QuickList",
-  "Code": "Code",
-  "Open QuickList → Join → enter the code.": "Open QuickList → Deelnemen → voer de code in.",
-  "Have the app? Tap to open it:": "Heb je de app? Tik om te openen:",
-  "No app yet?": "Nog geen app?",
-  "Join and edit it with me — code": "Doe mee en bewerk mee — code"
+  "Start using QuickList": "QuickList gaan gebruiken"
 });

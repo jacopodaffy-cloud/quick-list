@@ -296,17 +296,5 @@ I18N.register('fr', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Les prix s’additionnent dans le budget pendant tes courses. Partage une liste sur WhatsApp ou fais-la rejoindre avec un code.",
   "Next": "Suivant",
   "Skip": "Passer",
-  "Start using QuickList": "Commencer à utiliser QuickList",
-
-  /* ---- share ---- */
-  "My list": "Ma liste",
-  "Shared from QuickList": "Partagé depuis QuickList",
-
-  /* ---- share invite (code-first) ---- */
-  "Join my list “{title}” on QuickList": "Rejoins ma liste « {title} » sur QuickList",
-  "Code": "Code",
-  "Open QuickList → Join → enter the code.": "Ouvre QuickList → Rejoindre → saisis le code.",
-  "Have the app? Tap to open it:": "Tu as l’appli ? Touche pour l’ouvrir :",
-  "No app yet?": "Pas encore l’appli ?",
-  "Join and edit it with me — code": "Rejoins-moi et modifie-la — code"
+  "Start using QuickList": "Commencer à utiliser QuickList"
 });

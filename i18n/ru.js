@@ -296,17 +296,5 @@ I18N.register('ru', {
   "Prices add up against a budget while you shop. Share a list on WhatsApp, or let someone join it with a code.": "Цены складываются в бюджет прямо во время покупок. Поделитесь списком в WhatsApp или дайте войти по коду.",
   "Next": "Далее",
   "Skip": "Пропустить",
-  "Start using QuickList": "Начать пользоваться QuickList",
-
-  /* ---- share ---- */
-  "My list": "Мой список",
-  "Shared from QuickList": "Отправлено из QuickList",
-
-  /* ---- share invite (code-first) ---- */
-  "Join my list “{title}” on QuickList": "Присоединяйтесь к моему списку «{title}» в QuickList",
-  "Code": "Код",
-  "Open QuickList → Join → enter the code.": "Откройте QuickList → Присоединиться → введите код.",
-  "Have the app? Tap to open it:": "Есть приложение? Нажмите, чтобы открыть:",
-  "No app yet?": "Ещё нет приложения?",
-  "Join and edit it with me — code": "Присоединяйтесь и редактируйте со мной — код"
+  "Start using QuickList": "Начать пользоваться QuickList"
 });

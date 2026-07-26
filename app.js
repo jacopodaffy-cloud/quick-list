@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 64;
+const APP_VERSION_CODE = 61;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -1135,6 +1135,7 @@ async function doGoogle() {
         await SL.initialize({ google: { webClientId: WEB_CLIENT_ID, mode: 'online' } });
         doGoogle._init = true;
       }
+      console.log('[QL] native Google: initialised, opening the account sheet');
     } catch (e) { console.warn('[QL] native Google initialize failed (continuing):', (e && e.message) || e); }
     let res;
     try {
@@ -1154,7 +1155,8 @@ async function doGoogle() {
     const fbres = await c.authm.signInWithCredential(c.auth, cred);
     const u = fbres.user;
     await activateSession({ uid: u.uid, email: u.email || '', username: u.displayName || (u.email || 'You').split('@')[0], provider: 'cloud' }, { adoptGuest: true });
-    return;   // no console logging of account identity — never log a uid/email
+    console.log('[QL] native Google: signed in', u.uid);
+    return;
   }
 
   // Use browserPopupRedirectResolver explicitly so the popup works inside TWA
@@ -1944,49 +1946,6 @@ function parseQty(text) {
   }
   return { text: t, qty: qty && qty > 1 ? qty : null };
 }
-/* Filler verbs people say before an item ("add milk", "buy bread", "I need
-   eggs") in each shipped language. Stripped ONLY from spoken input — typed text
-   is left exactly as written. Kept conservative: a single leading verb, and
-   never if it would empty the phrase, so "buy" alone still adds "buy". */
-const VOICE_LEAD = {
-  en: ['add', 'buy', 'get', 'need', 'i need', 'remember', 'remember to', 'put', 'grab'],
-  it: ['aggiungi', 'compra', 'comprare', 'prendi', 'prendere', 'ricorda', 'ricordati di', 'metti', 'mi serve', 'mi servono'],
-  es: ['añade', 'añadir', 'compra', 'comprar', 'necesito', 'recuerda', 'pon', 'coge'],
-  fr: ['ajoute', 'ajouter', 'achète', 'acheter', 'prends', 'prendre', 'il faut', 'noter'],
-  de: ['füge hinzu', 'kaufe', 'kaufen', 'hol', 'holen', 'brauche', 'ich brauche', 'notiere'],
-  'pt-BR': ['adicione', 'adicionar', 'compre', 'comprar', 'preciso de', 'pegue', 'lembre de'],
-  nl: ['voeg toe', 'koop', 'kopen', 'haal', 'halen', 'ik heb nodig', 'onthoud'],
-  pl: ['dodaj', 'kup', 'kupić', 'weź', 'potrzebuję', 'zapamiętaj'],
-  ru: ['добавь', 'добавить', 'купи', 'купить', 'возьми', 'нужно', 'мне нужно'],
-  tr: ['ekle', 'al', 'almam lazım', 'ihtiyacım var', 'unutma'],
-  'zh-Hans': ['添加', '买', '购买', '需要', '记得'],
-  ja: ['追加', '買う', '買って', '必要', 'メモ'],
-  ar: ['أضف', 'اشتر', 'اشتري', 'أحتاج', 'تذكر'],
-  hi: ['जोड़ो', 'जोड़ें', 'खरीदो', 'चाहिए', 'याद रखना'],
-};
-/* Strip one leading command verb from a spoken line so "add eggs" → "eggs".
-   Runs per line, so "add milk, buy bread" cleans both once addItems splits it.
-   Uses the app's language, then falls back to English commands. */
-function stripVoiceCommands(raw) {
-  if (!raw) return raw;
-  const lang = (window.I18N && I18N.current()) || 'en';
-  const verbs = [...(VOICE_LEAD[lang] || []), ...(lang === 'en' ? [] : VOICE_LEAD.en)]
-    .sort((a, b) => b.length - a.length);   // longest first ("i need" before "need")
-  const clean = seg => {
-    let s = seg.replace(/^[\s,.:;]+/, '');
-    const low = s.toLowerCase();
-    for (const v of verbs) {
-      // whole-word for space-delimited scripts; prefix match for CJK (no spaces)
-      const boundaried = /\s$|[　-鿿]$/.test(v + ' ') ? v : v + ' ';
-      if (low.startsWith(v + ' ')) { const rest = s.slice(v.length).replace(/^[\s,.:]+/, ''); return rest || s; }
-      if (/[぀-鿿]/.test(v) && low.startsWith(v)) { const rest = s.slice(v.length).replace(/^[\s,.:]+/, ''); return rest || s; }
-    }
-    return s;
-  };
-  // Preserve the caller's separators; strip a verb at the start of each chunk.
-  return raw.split(/(\s*[,\n]\s*)/).map((part, i) => (i % 2 === 0 ? clean(part) : part)).join('');
-}
-
 function smartLine(line) {
   const done = /^\s*(?:[-*•]\s*)?\[\s*[xX]\s*\]/.test(line);
   const q = parseQty(stripMarker(line).trim());
@@ -2207,7 +2166,7 @@ async function toggleVoice() {
     $('#mic').classList.remove('listening');
     voiceHint(failure);                 // '' on a clean run
     if (failure) return;                // never commit a half-heard item
-    const txt = stripVoiceCommands(edPlain(edEl()));
+    const txt = edPlain(edEl());
     if (txt) { addItems(txt); edClear(edEl()); syncSend(); }
   };
 
@@ -2402,58 +2361,11 @@ function beginEdit(itemId) {
 }
 
 /* ====================== 6e. Share / Copy ====================== */
-/* Each palette colour → the nearest coloured-circle emoji, so the shared list
-   opens with its own identity (QuickList lists ARE colours; there are no
-   categories in the model, so the colour is the honest grouping to show). */
-const COLOR_DOT = {
-  coral: '🔴', tangerine: '🟠', amber: '🟡', lime: '🟢', emerald: '🟢',
-  teal: '🟢', sky: '🔵', indigo: '🔵', violet: '🟣', pink: '🩷',
-};
-const colorDot = hex => { const p = PALETTE.find(x => x.hex === hex); return (p && COLOR_DOT[p.id]) || '📝'; };
-
-/* A single item as a shareable line: checkbox + text (+ qty + line price). */
-function shareItemLine(l, it) {
-  const box = it.done ? '☑' : '☐';
-  let text = stripFmt(it.text) || (it.img ? '📷' : '');
-  if (it.img && it.text) text += ' 📷';
-  if (it.qty > 1) text += ` ×${it.qty}`;
-  if (it.due) text += ` ⏰ ${dueLabel(it.due)}`;
-  if (it.price) text += ` · ${money(itemCost(it), listCcy(l))}`;
-  return `${box} ${text}`;
-}
-
-/* A polished, plain-text rendering of a list — used by both "Copy as text" and
-   the WhatsApp share. Groups active items above completed ones (a real, useful
-   grouping), surfaces quantities/prices, and adds a budget summary when the
-   list has money on it. Stays pure plain text so it pastes cleanly anywhere. */
 function listToText(l) {
   const lines = [];
-  const title = stripFmt(l.title).trim() || tr('My list');
-  lines.push(`${colorDot(l.color)} ${title}`);
-
-  const active = l.items.filter(i => !i.done);
-  const done = l.items.filter(i => i.done);
-
-  if (active.length) {
-    lines.push('');
-    active.forEach(it => lines.push(shareItemLine(l, it)));
-  }
-  if (done.length) {
-    lines.push('');
-    lines.push(`✅ ${tr('Done')} (${done.length}/${l.items.length})`);
-    done.forEach(it => lines.push(shareItemLine(l, it)));
-  }
-  if (hasMoney(l)) {
-    const ccy = listCcy(l), spent = listTotal(l), bud = l.budget || 0;
-    lines.push('');
-    lines.push(bud > 0
-      ? `💰 ${money(spent, ccy)} ${tr('of {total}', { total: money(bud, ccy) })} · ${spent > bud
-          ? tr('{amount} over', { amount: money(spent - bud, ccy) })
-          : tr('{amount} left', { amount: money(bud - spent, ccy) })}`
-      : `💰 ${tr('Total')}: ${money(spent, ccy)}`);
-  }
-  lines.push('');
-  lines.push(`— ${tr('Shared from QuickList')}`);
+  const t = l.title.trim();
+  if (t) { lines.push(t); lines.push(''); }
+  l.items.forEach(it => { const t = stripFmt(it.text) || (it.img ? '📷 Photo' : ''); lines.push((it.done ? '✓ ' : '• ') + t + (it.img && it.text ? ' 📷' : '') + (it.qty > 1 ? ` ×${it.qty}` : '') + (it.due ? ` ⏰ ${dueLabel(it.due)}` : '')); });
   return lines.join('\n');
 }
 /* The WhatsApp button shares the list as text PLUS a tap-to-open join link:
@@ -2462,24 +2374,15 @@ function listToText(l) {
 async function shareWhatsApp(id) {
   const l = getList(id); if (!l) return;
   if (!l.items.length) { toast(tr('Add an item first')); return; }
-  let code = '';
+  let link = '';
   if (CLOUD_ENABLED) {
     try {
       const wasShared = !!(l.shared && l.code);
-      code = await ensureShared(l);
+      link = APP_URL + '?join=' + await ensureShared(l);
       if (!wasShared) rerender();   // show the "shared" pill straight away
     } catch (e) { /* offline / rules missing — still share the text */ }
   }
-  // Same order of preference as shareMessage(): the code needs no website at
-  // all, the deep link opens the installed app directly, and the web URL is
-  // only there for someone who hasn't installed QuickList yet.
-  const invite = code ? [
-    '', '',
-    `🔑 ${tr('Join and edit it with me — code')}: ${code}`,
-    `📲 ${joinDeepLink(code)}`,
-    `🌐 ${APP_URL}?join=${code}`,
-  ].join('\n') : '';
-  const msg = listToText(l) + invite;
+  const msg = listToText(l) + (link ? '\n\nEdit it with me — tap to open:\n' + link : '');
   const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
   const w = window.open(url, '_blank', 'noopener');
   // Popup blockers can eat a window.open that follows a network wait — offer
@@ -2574,31 +2477,12 @@ function setColor(id, hex) {
 }
 
 /* ---- collaborative sharing sheets ---- */
-/* The invite that goes out on WhatsApp.
-
-   The CODE leads, because it is the only route that needs no website at all:
-   whoever has QuickList installed opens it, taps Join, types the code, and is
-   in. Under it sits quicklist://join?code=… — tapping that jumps straight into
-   the installed app (the scheme is registered in android.yml), still with no
-   site in between. The web link comes LAST and only as the fallback for people
-   who don't have the app yet, since a link to nothing is worse than no link. */
 function shareMessage(l) {
-  const title = stripFmt(l.title).trim() || tr('My list');
-  return [
-    tr('Join my list “{title}” on QuickList', { title }),
-    '',
-    `🔑 ${tr('Code')}: ${l.code}`,
-    tr('Open QuickList → Join → enter the code.'),
-    '',
-    `📲 ${tr('Have the app? Tap to open it:')}`,
-    joinDeepLink(l.code),
-    '',
-    `🌐 ${tr('No app yet?')} ${APP_URL}?join=${l.code}`,
-  ].join('\n');
+  // Always link the public web app (APP_URL): inside the APK location.origin is
+  // https://localhost, which would put a dead link in the message. The ?join=
+  // param is handled on startup (handleJoinLink) and opens the list directly.
+  return `Join my QuickList "${stripFmt(l.title) || 'list'}" — tap to open it:\n${APP_URL}?join=${l.code}\n(or open QuickList, tap Join and enter code ${l.code})`;
 }
-/* Deep link into the installed app. Kept in one place so the scheme can never
-   drift from the intent-filter registered in .github/workflows/android.yml. */
-const joinDeepLink = code => `quicklist://join?code=${encodeURIComponent(code)}`;
 function openShareSheet(l) {
   if (typeof l === 'string') l = getList(l); if (!l) return;
   openSheet(`
@@ -2642,25 +2526,17 @@ function handleShortcutParams() {
 
 /* Opened from a shared link (…/?join=CODE): join that list straight away.
    The param is stripped from the URL first so a reload doesn't re-trigger it. */
-/* Join a shared list by code and open it. Single implementation behind every
-   entry point: the web ?join= link, and the quicklist://join deep link that a
-   WhatsApp tap fires straight into the installed app. */
-async function joinByCodeFlow(code) {
+async function handleJoinLink() {
+  let code = '';
+  try { code = cleanCode(new URLSearchParams(location.search).get('join')); } catch (e) { }
   if (!code || code.length < 4) return;
+  try { history.replaceState(null, '', location.pathname); } catch (e) { }
   toast(tr('Opening the shared list…'));
   try {
     const l = await joinByCode(code);
     showDetail(l.id);
     toast(tr('Joined the list'));
   } catch (e) { toast(shareErrMsg(e)); }
-}
-
-async function handleJoinLink() {
-  let code = '';
-  try { code = cleanCode(new URLSearchParams(location.search).get('join')); } catch (e) { }
-  if (!code || code.length < 4) return;
-  try { history.replaceState(null, '', location.pathname); } catch (e) { }
-  await joinByCodeFlow(code);
 }
 
 async function handleJoinSubmit(form) {
@@ -3630,22 +3506,9 @@ function init() {
       // The home-screen widget's "+" launches the app with quicklist://new —
       // warm start arrives via appUrlOpen, cold start via getLaunchUrl.
       const handleAppUrl = url => {
-        if (typeof url !== 'string') return;
-        // Widget "+" → straight into a new list.
-        if (/^quicklist:\/\/new/i.test(url)) {
-          const l = createList(); showDetail(l.id);
-          setTimeout(() => { try { $('#add-input').focus(); } catch (e) { } }, 320);
-          return;
-        }
-        // Shared join link tapped in WhatsApp → open that list in THIS app,
-        // with no website in between. Accepts quicklist://join?code=ABCD and
-        // the shorter quicklist://join/ABCD.
-        const m = /^quicklist:\/\/join(?:\/([^?#]+))?/i.exec(url);
-        if (m) {
-          let code = m[1] || '';
-          if (!code) { try { code = new URL(url).searchParams.get('code') || ''; } catch (e) { } }
-          joinByCodeFlow(cleanCode(code));
-        }
+        if (typeof url !== 'string' || !/^quicklist:\/\/new/i.test(url)) return;
+        const l = createList(); showDetail(l.id);
+        setTimeout(() => { try { $('#add-input').focus(); } catch (e) { } }, 320);
       };
       CApp.addListener('appUrlOpen', d => handleAppUrl(d && d.url));
       if (typeof CApp.getLaunchUrl === 'function') {
