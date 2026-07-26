@@ -298,5 +298,13 @@ I18N.register('zh-Hans', {
 
   /* ---- share ---- */
   "My list": "我的清单",
-  "Shared from QuickList": "通过 QuickList 分享"
+  "Shared from QuickList": "通过 QuickList 分享",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "加入我的清单“{title}”（QuickList）",
+  "Code": "邀请码",
+  "Open QuickList → Join → enter the code.": "打开 QuickList → 加入 → 输入邀请码。",
+  "Have the app? Tap to open it:": "已安装应用？点击打开：",
+  "No app yet?": "还没有应用？",
+  "Join and edit it with me — code": "加入并和我一起编辑 — 邀请码"
 });

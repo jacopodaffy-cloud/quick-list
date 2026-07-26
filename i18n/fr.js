@@ -300,5 +300,13 @@ I18N.register('fr', {
 
   /* ---- share ---- */
   "My list": "Ma liste",
-  "Shared from QuickList": "Partagé depuis QuickList"
+  "Shared from QuickList": "Partagé depuis QuickList",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "Rejoins ma liste « {title} » sur QuickList",
+  "Code": "Code",
+  "Open QuickList → Join → enter the code.": "Ouvre QuickList → Rejoindre → saisis le code.",
+  "Have the app? Tap to open it:": "Tu as l’appli ? Touche pour l’ouvrir :",
+  "No app yet?": "Pas encore l’appli ?",
+  "Join and edit it with me — code": "Rejoins-moi et modifie-la — code"
 });

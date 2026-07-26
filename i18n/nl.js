@@ -298,5 +298,13 @@ I18N.register('nl', {
 
   /* ---- share ---- */
   "My list": "Mijn lijst",
-  "Shared from QuickList": "Gedeeld via QuickList"
+  "Shared from QuickList": "Gedeeld via QuickList",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "Doe mee met mijn lijst “{title}” in QuickList",
+  "Code": "Code",
+  "Open QuickList → Join → enter the code.": "Open QuickList → Deelnemen → voer de code in.",
+  "Have the app? Tap to open it:": "Heb je de app? Tik om te openen:",
+  "No app yet?": "Nog geen app?",
+  "Join and edit it with me — code": "Doe mee en bewerk mee — code"
 });
