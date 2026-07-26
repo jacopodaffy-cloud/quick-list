@@ -300,5 +300,13 @@ I18N.register('ja', {
 
   /* ---- share ---- */
   "My list": "マイリスト",
-  "Shared from QuickList": "QuickList で共有"
+  "Shared from QuickList": "QuickList で共有",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "QuickList のリスト「{title}」に参加してね",
+  "Code": "コード",
+  "Open QuickList → Join → enter the code.": "QuickList を開く → 参加 → コードを入力。",
+  "Have the app? Tap to open it:": "アプリがある人はタップ:",
+  "No app yet?": "まだアプリがない場合:",
+  "Join and edit it with me — code": "一緒に編集しよう — コード"
 });

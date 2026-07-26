@@ -300,5 +300,13 @@ I18N.register('tr', {
 
   /* ---- share ---- */
   "My list": "Listem",
-  "Shared from QuickList": "QuickList ile paylaşıldı"
+  "Shared from QuickList": "QuickList ile paylaşıldı",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "“{title}” listeme QuickList’te katıl",
+  "Code": "Kod",
+  "Open QuickList → Join → enter the code.": "QuickList’i aç → Katıl → kodu gir.",
+  "Have the app? Tap to open it:": "Uygulaman var mı? Açmak için dokun:",
+  "No app yet?": "Henüz uygulama yok mu?",
+  "Join and edit it with me — code": "Katıl ve benimle düzenle — kod"
 });

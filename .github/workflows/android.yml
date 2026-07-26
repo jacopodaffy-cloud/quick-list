@@ -251,9 +251,29 @@ jobs:
               </receiver>
           '''
           s = s.replace('</application>', rec + '    </application>')
+
+          # Register the quicklist:// scheme so a shared join link tapped in
+          # WhatsApp opens THIS APP directly, with no website in between.
+          # BROWSABLE + DEFAULT are what make an external app's link resolve
+          # here; the widget's quicklist://new works without this only because
+          # it sends an explicit Intent from inside our own package.
+          deep = '''            <intent-filter android:autoVerify="false">
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="quicklist" />
+                  </intent-filter>
+          '''
+          marker = '<activity'
+          i = s.find('android:name=".MainActivity"')
+          if i != -1:
+              j = s.find('</activity>', i)
+              if j != -1 and 'android:scheme="quicklist"' not in s:
+                  s = s[:j] + deep + '        ' + s[j:]
           open(p, 'w').write(s)
           PY
           echo "=== widget receiver ===" ; grep -B1 -A5 QuickListWidget "$M"
+          echo "=== quicklist:// deep link ===" ; grep -A4 'scheme="quicklist"' "$M" || echo "MISSING quicklist scheme"
 
       - name: Strip ad/legacy permissions from the merged manifest
         run: |
@@ -289,7 +309,7 @@ jobs:
       - name: Override variables.gradle and version code
         run: |
           cp variables.gradle android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 62/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 63/g' android/app/build.gradle
           echo "=== variables.gradle ==="
           cat android/variables.gradle
           echo "=== versionCode ==="

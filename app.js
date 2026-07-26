@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 62;
+const APP_VERSION_CODE = 63;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -2462,15 +2462,24 @@ function listToText(l) {
 async function shareWhatsApp(id) {
   const l = getList(id); if (!l) return;
   if (!l.items.length) { toast(tr('Add an item first')); return; }
-  let link = '';
+  let code = '';
   if (CLOUD_ENABLED) {
     try {
       const wasShared = !!(l.shared && l.code);
-      link = APP_URL + '?join=' + await ensureShared(l);
+      code = await ensureShared(l);
       if (!wasShared) rerender();   // show the "shared" pill straight away
     } catch (e) { /* offline / rules missing — still share the text */ }
   }
-  const msg = listToText(l) + (link ? '\n\nEdit it with me — tap to open:\n' + link : '');
+  // Same order of preference as shareMessage(): the code needs no website at
+  // all, the deep link opens the installed app directly, and the web URL is
+  // only there for someone who hasn't installed QuickList yet.
+  const invite = code ? [
+    '', '',
+    `🔑 ${tr('Join and edit it with me — code')}: ${code}`,
+    `📲 ${joinDeepLink(code)}`,
+    `🌐 ${APP_URL}?join=${code}`,
+  ].join('\n') : '';
+  const msg = listToText(l) + invite;
   const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
   const w = window.open(url, '_blank', 'noopener');
   // Popup blockers can eat a window.open that follows a network wait — offer
@@ -2565,12 +2574,31 @@ function setColor(id, hex) {
 }
 
 /* ---- collaborative sharing sheets ---- */
+/* The invite that goes out on WhatsApp.
+
+   The CODE leads, because it is the only route that needs no website at all:
+   whoever has QuickList installed opens it, taps Join, types the code, and is
+   in. Under it sits quicklist://join?code=… — tapping that jumps straight into
+   the installed app (the scheme is registered in android.yml), still with no
+   site in between. The web link comes LAST and only as the fallback for people
+   who don't have the app yet, since a link to nothing is worse than no link. */
 function shareMessage(l) {
-  // Always link the public web app (APP_URL): inside the APK location.origin is
-  // https://localhost, which would put a dead link in the message. The ?join=
-  // param is handled on startup (handleJoinLink) and opens the list directly.
-  return `Join my QuickList "${stripFmt(l.title) || 'list'}" — tap to open it:\n${APP_URL}?join=${l.code}\n(or open QuickList, tap Join and enter code ${l.code})`;
+  const title = stripFmt(l.title).trim() || tr('My list');
+  return [
+    tr('Join my list “{title}” on QuickList', { title }),
+    '',
+    `🔑 ${tr('Code')}: ${l.code}`,
+    tr('Open QuickList → Join → enter the code.'),
+    '',
+    `📲 ${tr('Have the app? Tap to open it:')}`,
+    joinDeepLink(l.code),
+    '',
+    `🌐 ${tr('No app yet?')} ${APP_URL}?join=${l.code}`,
+  ].join('\n');
 }
+/* Deep link into the installed app. Kept in one place so the scheme can never
+   drift from the intent-filter registered in .github/workflows/android.yml. */
+const joinDeepLink = code => `quicklist://join?code=${encodeURIComponent(code)}`;
 function openShareSheet(l) {
   if (typeof l === 'string') l = getList(l); if (!l) return;
   openSheet(`
@@ -2614,17 +2642,25 @@ function handleShortcutParams() {
 
 /* Opened from a shared link (…/?join=CODE): join that list straight away.
    The param is stripped from the URL first so a reload doesn't re-trigger it. */
-async function handleJoinLink() {
-  let code = '';
-  try { code = cleanCode(new URLSearchParams(location.search).get('join')); } catch (e) { }
+/* Join a shared list by code and open it. Single implementation behind every
+   entry point: the web ?join= link, and the quicklist://join deep link that a
+   WhatsApp tap fires straight into the installed app. */
+async function joinByCodeFlow(code) {
   if (!code || code.length < 4) return;
-  try { history.replaceState(null, '', location.pathname); } catch (e) { }
   toast(tr('Opening the shared list…'));
   try {
     const l = await joinByCode(code);
     showDetail(l.id);
     toast(tr('Joined the list'));
   } catch (e) { toast(shareErrMsg(e)); }
+}
+
+async function handleJoinLink() {
+  let code = '';
+  try { code = cleanCode(new URLSearchParams(location.search).get('join')); } catch (e) { }
+  if (!code || code.length < 4) return;
+  try { history.replaceState(null, '', location.pathname); } catch (e) { }
+  await joinByCodeFlow(code);
 }
 
 async function handleJoinSubmit(form) {
@@ -3594,9 +3630,22 @@ function init() {
       // The home-screen widget's "+" launches the app with quicklist://new —
       // warm start arrives via appUrlOpen, cold start via getLaunchUrl.
       const handleAppUrl = url => {
-        if (typeof url !== 'string' || !/^quicklist:\/\/new/i.test(url)) return;
-        const l = createList(); showDetail(l.id);
-        setTimeout(() => { try { $('#add-input').focus(); } catch (e) { } }, 320);
+        if (typeof url !== 'string') return;
+        // Widget "+" → straight into a new list.
+        if (/^quicklist:\/\/new/i.test(url)) {
+          const l = createList(); showDetail(l.id);
+          setTimeout(() => { try { $('#add-input').focus(); } catch (e) { } }, 320);
+          return;
+        }
+        // Shared join link tapped in WhatsApp → open that list in THIS app,
+        // with no website in between. Accepts quicklist://join?code=ABCD and
+        // the shorter quicklist://join/ABCD.
+        const m = /^quicklist:\/\/join(?:\/([^?#]+))?/i.exec(url);
+        if (m) {
+          let code = m[1] || '';
+          if (!code) { try { code = new URL(url).searchParams.get('code') || ''; } catch (e) { } }
+          joinByCodeFlow(cleanCode(code));
+        }
       };
       CApp.addListener('appUrlOpen', d => handleAppUrl(d && d.url));
       if (typeof CApp.getLaunchUrl === 'function') {

@@ -300,5 +300,13 @@ I18N.register('ru', {
 
   /* ---- share ---- */
   "My list": "Мой список",
-  "Shared from QuickList": "Отправлено из QuickList"
+  "Shared from QuickList": "Отправлено из QuickList",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "Присоединяйтесь к моему списку «{title}» в QuickList",
+  "Code": "Код",
+  "Open QuickList → Join → enter the code.": "Откройте QuickList → Присоединиться → введите код.",
+  "Have the app? Tap to open it:": "Есть приложение? Нажмите, чтобы открыть:",
+  "No app yet?": "Ещё нет приложения?",
+  "Join and edit it with me — code": "Присоединяйтесь и редактируйте со мной — код"
 });

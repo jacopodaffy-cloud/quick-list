@@ -298,5 +298,13 @@ I18N.register('ar', {
 
   /* ---- share ---- */
   "My list": "قائمتي",
-  "Shared from QuickList": "تمت المشاركة من QuickList"
+  "Shared from QuickList": "تمت المشاركة من QuickList",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "انضم إلى قائمتي «{title}» على QuickList",
+  "Code": "الرمز",
+  "Open QuickList → Join → enter the code.": "افتح QuickList ← انضمام ← أدخل الرمز.",
+  "Have the app? Tap to open it:": "لديك التطبيق؟ اضغط لفتحه:",
+  "No app yet?": "ليس لديك التطبيق بعد؟",
+  "Join and edit it with me — code": "انضم وحرّرها معي — الرمز"
 });

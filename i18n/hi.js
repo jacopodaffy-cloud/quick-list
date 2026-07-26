@@ -298,5 +298,13 @@ I18N.register('hi', {
 
   /* ---- share ---- */
   "My list": "मेरी सूची",
-  "Shared from QuickList": "QuickList से साझा किया गया"
+  "Shared from QuickList": "QuickList से साझा किया गया",
+
+  /* ---- share invite (code-first) ---- */
+  "Join my list “{title}” on QuickList": "QuickList पर मेरी सूची “{title}” में शामिल हों",
+  "Code": "कोड",
+  "Open QuickList → Join → enter the code.": "QuickList खोलें → शामिल हों → कोड डालें।",
+  "Have the app? Tap to open it:": "ऐप है? खोलने के लिए टैप करें:",
+  "No app yet?": "अभी तक ऐप नहीं है?",
+  "Join and edit it with me — code": "शामिल हों और मेरे साथ बदलें — कोड"
 });
