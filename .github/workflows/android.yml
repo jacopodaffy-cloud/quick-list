@@ -309,11 +309,19 @@ jobs:
       - name: Override variables.gradle and version code
         run: |
           cp variables.gradle android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 63/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 64/g' android/app/build.gradle
+          # versionName must move WITH versionCode. Capacitor scaffolds "1.0" and
+          # nothing ever changed it, so every build showed up in Play Console as
+          # "1.0" — codes 61, 62 and 63 were visually identical, which is exactly
+          # how a superseded artifact gets left sitting in a release. Now each
+          # build reads "1.63 (63)" and is impossible to confuse.
+          sed -i -E 's/versionName "[^"]*"/versionName "1.64"/' android/app/build.gradle
           echo "=== variables.gradle ==="
           cat android/variables.gradle
-          echo "=== versionCode ==="
-          grep versionCode android/app/build.gradle
+          echo "=== version ==="
+          grep -E "versionCode|versionName" android/app/build.gradle
+          grep -q "versionCode 64" android/app/build.gradle || { echo "::error::versionCode was not applied"; exit 1; }
+          grep -q 'versionName "1.64"' android/app/build.gradle || { echo "::error::versionName was not applied"; exit 1; }
           # Harden the Gradle wrapper download. The default -all distribution is
           # ~200MB and the wrapper's network timeout is only 10s, so on a slow
           # runner the "Downloading gradle-8.x-all.zip" step times out and the
@@ -389,16 +397,20 @@ jobs:
           # shell (for/if) must live in a file that bash runs as one unit.
           script: bash tools/smoke.sh
 
-      - name: Upload AAB (Play Store)
+      # Artifact names carry the versionCode and say plainly what each file is
+      # for. Play accepts ONE artifact per release: the .aab. Uploading the .apk
+      # alongside it (or leaving an older one attached) is what produces
+      # "completely shadowed by one or more APKs with newer version codes".
+      - name: Upload AAB (THIS is the Play Store upload)
         uses: actions/upload-artifact@v5
         with:
-          name: QuickList-release-aab
+          name: QuickList-v64-PLAY-UPLOAD-THIS.aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
-      - name: Upload APK (sideload)
+      - name: Upload APK (sideload only — never upload to Play)
         uses: actions/upload-artifact@v5
         with:
-          name: QuickList-release-apk
+          name: QuickList-v64-sideload-only-DO-NOT-upload-to-Play.apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
