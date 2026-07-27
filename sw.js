@@ -1,12 +1,12 @@
 /* QuickList service worker — network-first with offline fallback */
-const CACHE = 'quicklist-v69';
-const ASSETS = ['./', './index.html', './theme.js?v=67', './config.js?v=67', './i18n.js?v=67', './app.css?v=67', './app.js?v=67', './manifest.webmanifest', './icon.svg', './icon-maskable.svg', './icon-192.png', './icon-512.png'];
+const CACHE = 'quicklist-v70';
+const ASSETS = ['./', './index.html', './theme.js?v=68', './config.js?v=68', './i18n.js?v=68', './app.css?v=68', './app.js?v=68', './manifest.webmanifest', './icon.svg', './icon-maskable.svg', './icon-192.png', './icon-512.png'];
 /* Translation resource files. Precached so switching language still works
    offline, but added BEST-EFFORT: addAll() is atomic, so a single missing
    locale would fail the whole install and leave the app with no service
    worker at all. Each locale is allowed to fail on its own instead. */
 const LOCALES = ['it', 'es', 'fr', 'de', 'pt-BR', 'nl', 'pl', 'ru', 'tr', 'zh-Hans', 'ja', 'ar', 'hi']
-  .map(c => './i18n/' + c + '.js?v=67');
+  .map(c => './i18n/' + c + '.js?v=68');
 
 self.addEventListener('install', e => {
   e.waitUntil(

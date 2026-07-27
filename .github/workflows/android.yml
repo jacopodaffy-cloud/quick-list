@@ -314,6 +314,46 @@ jobs:
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE" tools:node="remove"/>\n    <uses-permission android:name="android.permission.USE_CREDENTIALS" tools:node="remove"/>\n    <uses-permission android:name="android.permission.DUMP" tools:node="remove"/>\n</manifest>#' "$M"
           echo "=== AndroidManifest.xml ===" ; cat "$M"
 
+      - name: Declare hardware features as OPTIONAL (device-support fix)
+        run: |
+          # Play Console: "This release no longer supports N devices that were in
+          # the previous release."
+          #
+          # Cause: a few permissions IMPLY a hardware-feature requirement, and
+          # Play then hides the app from every device lacking that hardware.
+          # RECORD_AUDIO implies <uses-feature android.hardware.microphone
+          # required="true"> — so shipping the native mic plugin (v66) silently
+          # de-listed every mic-less device: tablets, kiosk/box devices, TV
+          # sticks, Chromebook/emulator profiles.
+          # https://developer.android.com/guide/topics/manifest/uses-feature-element#permissions
+          #
+          # QuickList does not REQUIRE a microphone: the mic button feature-
+          # detects a recogniser and hides itself when there is none, so the app
+          # is fully usable without one. Declaring the feature explicitly with
+          # required="false" is the documented fix and brings those devices back.
+          # tools:replace forces our "false" to win over the plugin's manifest,
+          # which declares the same feature as required (merger rule: without an
+          # explicit replace, required="true" wins).
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'xmlns:tools' "$M" || sed -i 's#<manifest #<manifest xmlns:tools="http://schemas.android.com/tools" #' "$M"
+          python3 - "$M" <<'PY'
+          import re, sys
+          p = sys.argv[1]
+          s = open(p).read()
+          feats = ['android.hardware.microphone']   # implied by RECORD_AUDIO
+          # Drop any copy already in THIS manifest so ours is the only one here
+          # (library manifests are merged later — tools:replace handles those).
+          for f in feats:
+              s = re.sub(r'\s*<uses-feature[^>]*android:name="%s"[^>]*/>' % re.escape(f), '', s)
+          block = ''.join(
+              '\n    <uses-feature android:name="%s" android:required="false" '
+              'tools:replace="android:required"/>' % f for f in feats)
+          s = s.replace('</manifest>', block + '\n</manifest>')
+          open(p, 'w').write(s)
+          PY
+          echo "=== uses-feature (every line must say required=\"false\") ==="
+          grep uses-feature "$M" || echo "NONE — the patch above did not apply"
+
       - name: Set custom app icon
         run: |
           pip install Pillow --break-system-packages -q
@@ -322,7 +362,7 @@ jobs:
       - name: Override variables.gradle and version code
         run: |
           cp variables.gradle android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 67/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 68/g' android/app/build.gradle
           echo "=== variables.gradle ==="
           cat android/variables.gradle
           echo "=== versionCode ==="
@@ -363,6 +403,21 @@ jobs:
             -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
             -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
             -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }}
+
+      # Proof, not hope: the AAB is what Play reads, and the manifest inside it
+      # is the MERGED one (app + every library). If a library re-introduced
+      # android.hardware.microphone as required="true", the app would silently
+      # lose every mic-less device again — fail the build instead.
+      - name: Verify hardware features stayed optional in the merged manifest
+        run: |
+          MM=$(find android/app/build/intermediates -name AndroidManifest.xml -path '*release*' | head -1)
+          echo "merged manifest: $MM"
+          echo "=== uses-feature ===" ; grep -o '<uses-feature[^>]*>' "$MM" || echo "(none)"
+          if grep -o '<uses-feature[^>]*>' "$MM" | grep -q 'required="true"'; then
+            echo "::error::A hardware feature is marked required=true — Play will drop every device without it."
+            exit 1
+          fi
+          echo "OK: no hardware feature is required."
 
       - name: Build release APK (sideload)
         run: |

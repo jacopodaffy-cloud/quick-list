@@ -4,7 +4,7 @@ Product: **QuickList** — premium, mobile‑first list app (each list is a colo
 
 Firebase project: `qwicklist-d8ee6` · Android app id: `app.quicklist.twa` · Repo: `github.com/jacopodaffy-cloud/quick-list` (branch `main` → GitHub Pages + Android CI).
 
-This release: **assets `?v=51`, sw cache `quicklist-v52`, Android `versionCode 51`.**
+This release: **assets `?v=68`, sw cache `quicklist-v70`, Android `versionCode 68`.**
 
 ---
 
@@ -104,8 +104,9 @@ This intentionally lets the admin read list **content**, which the previous mode
 ## 5. Release / build
 
 - One push to `main` deploys the web app (GitHub Pages) **and** builds a signed **AAB + APK** (Actions → run artifacts).
-- **Bump every release**: `versionCode` in android.yml (→ **51**), `APP_VERSION_CODE` in app.js (→ **51**), `latestVersionCode` in version.json (→ **51**), asset `?v=` (→ 51), sw cache (→ `quicklist-v52`). Play rejects a re‑used `versionCode`; installed apps read version.json from the live site to offer/force updates (raise `minVersionCode` only when older clients must stop working).
+- **Bump every release**: `versionCode` in android.yml (→ **68**), `APP_VERSION_CODE` in app.js (→ **68**), `latestVersionCode` in version.json (→ **68**), asset `?v=` (→ 68), sw cache (→ `quicklist-v70`). Play rejects a re‑used `versionCode`; installed apps read version.json from the live site to offer/force updates (raise `minVersionCode` only when older clients must stop working).
 - Keystore is injected from repo secrets (never committed). Emulator smoke test gates "does it open".
+- **Device support**: Play compares each release against the last one and warns if it "no longer supports N devices". Two things shrink the list — a higher `minSdkVersion`, and any permission that *implies* a hardware feature (RECORD_AUDIO ⇒ `android.hardware.microphone` **required**). QuickList requires none of that hardware, so android.yml declares the features `required="false"` (with `tools:replace`, or a library's `true` wins) and a post-build step fails the run if a `required="true"` feature survives into the merged manifest. `minSdkVersion = 23` is a deliberate exclusion of Android 5.1 — it is the floor for runtime permissions, without which RECORD_AUDIO blocks auto-updates (the v56 trap).
 
 ### Out of scope today
 - Native Apple/iOS. Push notifications. Real‑time presence in shared lists. Server‑side functions.

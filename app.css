@@ -905,12 +905,79 @@ body.view-home #scrollbar {
   padding: 14px 15px; font-size: 15.5px; font-weight: 500;
 }
 .field:focus { outline: 2px solid var(--c); }
-.auth-error { color: #E5484D; font-size: 13px; font-weight: 600; margin: -2px 2px 0; min-height: 17px; }
-.auth-error:empty { min-height: 0; margin: 0; }
+
+/* Floating label. The label starts life sitting where a placeholder would be
+   and slides up once the box is focused or filled, so the field is still
+   labelled after you've typed in it — which is exactly when a placeholder
+   disappears. Driven by :placeholder-shown, hence the placeholder=" ". */
+.fld { position: relative; display: block; }
+.fld .field { padding: 21px 15px 8px; }
+.fld-label {
+  position: absolute; inset-inline-start: 15px; top: 15px; pointer-events: none;
+  font-size: 15.5px; font-weight: 500; color: var(--ink-3);
+  transform-origin: left top;
+  transition: transform .16s var(--ease-out), color .16s;
+}
+[dir="rtl"] .fld-label { transform-origin: right top; }   /* shrink towards the start edge */
+.fld .field:focus ~ .fld-label,
+.fld:focus-within .fld-label,
+.fld .field:not(:placeholder-shown) ~ .fld-label { transform: translateY(-10px) scale(.72); }
+.fld .field:focus ~ .fld-label,
+.fld:focus-within .fld-label { color: var(--c); }
+/* Room for the eye button so a long address never runs under it. */
+.fld-pw .field { padding-inline-end: 52px; }
+.pw-eye {
+  position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; display: grid; place-items: center;
+  background: none; color: var(--ink-3); border-radius: 50%;
+}
+.pw-eye svg { width: 19px; height: 19px; }
+.pw-eye:active { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+
+.auth-error, .caps-hint {
+  display: flex; align-items: flex-start; gap: 6px;
+  font-size: 13px; font-weight: 600; line-height: 1.35; margin: -2px 2px 0;
+}
+.auth-error { color: #E5484D; }
+.caps-hint { color: var(--ink-2); }
+.auth-error svg, .caps-hint svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 1px; }
+.auth-error:empty { display: none; }
+.caps-hint[hidden] { display: none; }
+
+/* A wrong password should be felt, not hunted for. */
+@keyframes shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-6px) } 40% { transform: translateX(5px) } 60% { transform: translateX(-3px) } 80% { transform: translateX(2px) } }
+.auth-form.shake { animation: shake .32s var(--ease-out); }
+
+/* Busy state: the label stays exactly where it is and a spinner fades in over
+   it, so the button never changes width mid-tap. */
+.btn-load { position: relative; }
+.btn-load .btn-txt { transition: opacity .15s; }
+.btn-load.loading .btn-txt { opacity: 0; }
+.btn-load.loading::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 19px; height: 19px; margin: -9.5px 0 0 -9.5px;
+  border: 2.2px solid currentColor; border-top-color: transparent;
+  border-radius: 50%; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+.btn:disabled, .btn-google:disabled { opacity: .75; }
+
+/* "Check your inbox" confirmation */
+.auth-done { text-align: center; padding: 6px 4px 4px; }
+.auth-done-ic {
+  display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 14px;
+  border-radius: 50%; background: var(--surface-2); color: #5A63E0;
+}
+.auth-done-ic svg { width: 28px; height: 28px; }
+.auth-done .sheet-sub { margin-bottom: 10px; }
+.auth-mail { color: var(--ink); font-weight: 700; word-break: break-all; }
+.auth-tip { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; margin-bottom: 18px; }
 
 .auth-links { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 13px 2px; }
+.auth-links-c { justify-content: center; }
 .link { color: var(--c); font-weight: 600; font-size: 13.5px; background: none; }
 .link:active { opacity: .6; }
+.link-off { color: var(--ink-3); pointer-events: none; }
 
 .auth-foot { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; color: var(--ink-3); font-size: 12px; font-weight: 500; line-height: 1.45; }
 .auth-foot svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 1px; }

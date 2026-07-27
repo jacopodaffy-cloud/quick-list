@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 67;
+const APP_VERSION_CODE = 68;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -198,6 +198,12 @@ const I = {
   bell: ic('<path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>'),
   box: ic('<path d="M3 8l2-4h14l2 4"/><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M10 12h4"/>'),
   restore: ic('<path d="M3 12a9 9 0 1 0 2.64-6.36"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/>'),
+  eye: ic('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
+  eyeOff: ic('<path d="M10.6 6.1A9.9 9.9 0 0 1 12 6c6.4 0 10 6 10 6a18 18 0 0 1-3.1 3.8M6.6 6.7A18 18 0 0 0 2 12s3.6 6 10 6a9.7 9.7 0 0 0 4.2-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/>'),
+  // Reset-link confirmation — an envelope with the flap drawn as a chevron so it
+  // reads as "sent" at 40px, matching the outline weight of the rest of the set.
+  mailSent: ic('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m3.5 7.5 7.3 5.2a2 2 0 0 0 2.4 0l7.3-5.2"/>'),
+  warn: ic('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.3" r="1.05" fill="currentColor" stroke="none"/>'),
 };
 const GOOGLE_G = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M22.5 12.2c0-.68-.06-1.36-.18-2.02H12v3.83h5.9a5.05 5.05 0 0 1-2.19 3.31v2.74h3.54c2.07-1.91 3.25-4.72 3.25-7.86z"/><path fill="#34A853" d="M12 23c2.94 0 5.42-.97 7.23-2.64l-3.54-2.74c-.98.66-2.24 1.05-3.69 1.05-2.84 0-5.25-1.92-6.11-4.5H2.23v2.83A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.89 14.17a6.6 6.6 0 0 1 0-4.34V7H2.23a11 11 0 0 0 0 9.99l3.66-2.82z"/><path fill="#EA4335" d="M12 4.75c1.6 0 3.04.55 4.18 1.62l3.13-3.13C17.42 1.46 14.94.5 12 .5A11 11 0 0 0 2.23 7l3.66 2.83C6.75 6.67 9.16 4.75 12 4.75z"/></svg>';
 
@@ -1409,8 +1415,15 @@ const resetThrottle = mkThrottle('quicklist.rlreset', 3, 15 * 60 * 1000); // 3 r
 const rlBlocked = () => signinThrottle.blocked();
 const rlRecordFail = () => signinThrottle.recordFail();
 const rlReset = () => signinThrottle.reset();
-const throttleMins = ms => { const m = Math.ceil(ms / 60000); return `${m} minute${m === 1 ? '' : 's'}`; };
-const rlMessage = ms => `Too many sign-in attempts. Try again in ${throttleMins(ms)}.`;
+const throttleMins = ms => { const m = Math.ceil(ms / 60000); return `${m} ${m === 1 ? tr('minute') : tr('minutes')}`; };
+const rlMessage = ms => tr('Too many sign-in attempts. Try again in {t}.').replace('{t}', throttleMins(ms));
+
+/* Last identifier that signed in successfully on THIS device. Only the email or
+   username — never the password, and never anything the browser's own password
+   manager doesn't already keep. Wiped when the account is deleted. */
+const LAST_ID_KEY = 'quicklist.lastid';
+const lastLoginId = () => { try { return String(localStorage.getItem(LAST_ID_KEY) || '').slice(0, MAX.email); } catch (e) { return ''; } };
+const rememberLoginId = v => { try { v ? localStorage.setItem(LAST_ID_KEY, String(v).slice(0, MAX.email)) : localStorage.removeItem(LAST_ID_KEY); } catch (e) { } };
 
 /* ---- account deletion (right to be forgotten) ---- */
 async function deleteAccount() {
@@ -1427,6 +1440,7 @@ async function deleteAccount() {
     }
     if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
     try { localStorage.removeItem(dataKeyFor(cur.uid)); } catch (e) { }                // wipe local copy
+    rememberLoginId('');                                                               // and the remembered sign-in address
     session = null; saveSession(null);
     state = load(); refreshAccountUI(); closeSheet(); showHome(false);
     toast(tr('Account deleted'));
@@ -1444,30 +1458,54 @@ function refreshAccountUI() {
   if (session) { a.textContent = initials(session); a.classList.add('signed'); }
   else { a.innerHTML = I.person; a.classList.remove('signed'); }
 }
+/* A field with a floating label. Placeholder-only forms lose the label the
+   moment you start typing — on a login form that is exactly when you most need
+   to know which box you are in. The label starts where the placeholder was and
+   slides up on focus/fill (CSS: .fld / :placeholder-shown), so the sheet stays
+   as clean as before but never leaves an unlabelled box behind.
+   `placeholder=" "` (a space) is required — :placeholder-shown is what drives it. */
+function fld(label, attrs, extra = '') {
+  return `<label class="fld${extra ? ' fld-pw' : ''}">
+      <input class="field" placeholder=" " ${attrs}>
+      <span class="fld-label">${esc(label)}</span>${extra}
+    </label>`;
+}
+// A FUNCTION, not a const string: a module-level template literal would call
+// tr() before boot() picks the language and freeze the label in English.
+const pwEye = () => `<button type="button" class="pw-eye" data-auth="toggle-pw" aria-label="${esc(tr('Show password'))}" aria-pressed="false">${I.eye}</button>`;
+
 function openAccountSheet() {
   if (session) return openProfileSheet();
   const signup = authMode === 'signup';
+  // Sign-in is the one form where re-typing your email every time is pure
+  // friction, so the last identifier that actually worked on this device comes
+  // back prefilled (never the password). It survives sign-out on purpose —
+  // signing back in is the common case — and is wiped when the account is
+  // deleted. Sign-up starts blank: a new account is a different person.
+  const remembered = signup ? '' : lastLoginId();
+  const idLabel = signup ? tr('Email') : (CLOUD_ENABLED ? tr('Email') : tr('Email or username'));
   openSheet(`
-    <h2 class="sheet-title">${signup ? 'Create your account' : 'Welcome back'}</h2>
-    <p class="sheet-sub">${CLOUD_ENABLED ? 'Save your lists and pick up where you left off on any device.' : 'Keep your lists behind a login on this device. Add cloud config for cross-device sync.'}</p>
-    <button class="btn-google" data-auth="google">${GOOGLE_G}<span>Continue with Google</span></button><div class="auth-or"><span>or</span></div>
-    <form id="auth-form" class="auth-form" autocomplete="on">
-      ${signup ? `<input class="field" name="username" placeholder="Username" autocomplete="username" required>` : ''}
+    <h2 class="sheet-title">${esc(signup ? tr('Create your account') : tr('Welcome back'))}</h2>
+    <p class="sheet-sub">${esc(CLOUD_ENABLED ? (signup ? tr('Save your lists and pick up where you left off on any device.') : tr('Sign in to get your lists back on this device.')) : tr('Keep your lists behind a login on this device. Add cloud config for cross-device sync.'))}</p>
+    <button class="btn-google" data-auth="google">${GOOGLE_G}<span>${esc(tr('Continue with Google'))}</span></button><div class="auth-or"><span>${esc(tr('or'))}</span></div>
+    <form id="auth-form" class="auth-form" autocomplete="on" novalidate>
+      ${signup ? fld(tr('Username'), `name="username" autocomplete="username" enterkeyhint="next" maxlength="30"`) : ''}
       <!-- NEVER name this field "id": on a <form>, named controls shadow the
            form's own .id property, so e.target.id stopped matching "auth-form"
            in the submit handler — the form then submitted natively (page reload,
            credentials leaked into the URL) and login silently broke. -->
-      <input class="field" name="login" type="${signup ? 'email' : 'text'}" placeholder="${signup ? 'Email' : (CLOUD_ENABLED ? 'Email' : 'Email or username')}" autocomplete="${signup ? 'email' : 'username'}" ${signup && CLOUD_ENABLED ? 'required' : ''} ${signup ? 'inputmode="email"' : ''}>
-      <input class="field" name="password" type="password" placeholder="${signup ? 'Password (8+ characters)' : 'Password'}" autocomplete="${signup ? 'new-password' : 'current-password'}" required>
+      ${fld(idLabel, `name="login" type="${signup ? 'email' : 'text'}" value="${esc(remembered)}" autocomplete="${signup ? 'email' : 'username'}" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" ${signup ? 'inputmode="email"' : ''}`)}
+      ${fld(signup ? tr('Password (8+ characters)') : tr('Password'), `name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" enterkeyhint="${signup ? 'done' : 'go'}"`, pwEye())}
+      <p class="caps-hint" id="caps-hint" hidden>${I.warn}<span>${esc(tr('Caps Lock is on'))}</span></p>
       <p class="auth-error" id="auth-error" role="alert"></p>
-      <button class="btn btn-c btn-block" type="submit" id="auth-submit">${signup ? 'Create account' : 'Sign in'}</button>
+      <button class="btn btn-c btn-block btn-load" type="submit" id="auth-submit" style="--c:#5A63E0;--on:#fff"><span class="btn-txt">${esc(signup ? tr('Create account') : tr('Sign in'))}</span></button>
     </form>
     <div class="auth-links">
-      <button class="link" data-auth="toggle">${signup ? 'Have an account? Sign in' : 'New here? Create an account'}</button>
-      ${signup ? '' : `<button class="link" data-auth="forgot">Forgot password?</button>`}
+      <button class="link" data-auth="toggle">${esc(signup ? tr('Have an account? Sign in') : tr('New here? Create an account'))}</button>
+      ${signup ? '' : `<button class="link" data-auth="forgot">${esc(tr('Forgot password?'))}</button>`}
     </div>
-    <button class="btn btn-ghost btn-block" data-auth="guest">Continue without an account</button>
-    <p class="auth-foot">${I.shield}<span>Passwords are ${CLOUD_ENABLED ? 'handled by Google Firebase' : 'hashed on your device (PBKDF2)'} — never stored in plain text.</span></p>
+    <button class="btn btn-ghost btn-block" data-auth="guest">${esc(tr('Continue without an account'))}</button>
+    <p class="auth-foot">${I.shield}<span>${esc(CLOUD_ENABLED ? tr('Passwords are handled by Google Firebase — never stored in plain text.') : tr('Passwords are hashed on your device (PBKDF2) — never stored in plain text.'))}</span></p>
   `);
 }
 function openProfileSheet() {
@@ -1637,17 +1675,26 @@ async function handleAuth(kind) {
     return;
   }
   if (kind === 'forgot') {
-    if (!CLOUD_ENABLED) { setAuthError('Password reset needs cloud sync. For a device account, create a new one.'); return; }
-    openSheet(`
-      <h2 class="sheet-title">Reset password</h2>
-      <p class="sheet-sub">Enter your email and we'll send you a reset link.</p>
-      <form id="reset-form" class="auth-form">
-        <input class="field" name="email" type="email" placeholder="Your email" autocomplete="email" inputmode="email" required>
-        <p class="auth-error" id="reset-error" role="alert"></p>
-        <button class="btn btn-c btn-block" type="submit" id="reset-submit">Send reset link</button>
-      </form>
-      <button class="btn btn-ghost btn-block" style="margin-top:8px" data-auth="back-to-signin">Back to sign in</button>
-    `);
+    if (!CLOUD_ENABLED) { setAuthError(tr('Password reset needs cloud sync. A device account can only be replaced with a new one.')); return; }
+    // Carry over whatever they already typed (or last signed in with) — being
+    // asked for the same address twice is the most annoying part of a reset.
+    const typed = ($('#auth-form') && new FormData($('#auth-form')).get('login')) || '';
+    openForgotSheet(String(typed).trim() || lastLoginId());
+    return;
+  }
+  if (kind === 'resend') { return resendReset(); }
+  if (kind === 'toggle-pw') {
+    const wrap = $('.fld-pw'); if (!wrap) return;
+    const inp = wrap.querySelector('input'), btn = wrap.querySelector('.pw-eye');
+    const show = inp.type === 'password';
+    // Keep the caret where it was: switching `type` resets selection in some
+    // engines, and losing your place mid-password is worse than not seeing it.
+    const pos = inp.selectionStart;
+    inp.type = show ? 'text' : 'password';
+    try { inp.setSelectionRange(pos, pos); } catch (e) { }
+    btn.innerHTML = show ? I.eyeOff : I.eye;
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? tr('Hide password') : tr('Show password'));
     return;
   }
   if (kind === 'back-to-signin') { authMode = 'signin'; openAccountSheet(); return; }
@@ -1686,21 +1733,23 @@ function deLeet(s) {
     .replace(/[^a-z]/g, '');
 }
 function hasProfanity(s) { const n = deLeet(s); return n.length > 0 && PROFANITY.some(w => n.includes(w)); }
+/* Returns [message, offending field name] so the caller can put the cursor
+   straight into the box that needs fixing, or null when everything is fine. */
 function validateSignup(f) {
   const u = (f.username || '').trim(), email = (f.email || '').trim(), pw = f.password || '';
-  if (u.length < 2) return 'Choose a username (at least 2 characters).';
-  if (u.length > 30) return 'Username is too long (max 30 characters).';
-  if (!/[a-zA-Z0-9]/.test(u)) return 'Username must contain letters or numbers.';
-  if (hasProfanity(u)) return 'Please choose a username without offensive words.';
+  if (u.length < 2) return [tr('Choose a username (at least 2 characters).'), 'username'];
+  if (u.length > 30) return [tr('Username is too long (max 30 characters).'), 'username'];
+  if (!/[a-zA-Z0-9]/.test(u)) return [tr('Username must contain letters or numbers.'), 'username'];
+  if (hasProfanity(u)) return [tr('Please choose a username without offensive words.'), 'username'];
   if (CLOUD_ENABLED || email) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return 'Enter a valid email address.';
-    if (email.length > MAX.email) return 'That email address is too long.';
-    if (hasProfanity(email.split('@')[0])) return 'Please use an email without offensive words.';
+    if (!EMAIL_RE.test(email)) return [tr('Enter a valid email address.'), 'login'];
+    if (email.length > MAX.email) return [tr('That email address is too long.'), 'login'];
+    if (hasProfanity(email.split('@')[0])) return [tr('Please use an email without offensive words.'), 'login'];
   }
-  if (pw.length < 8) return 'Password must be at least 8 characters.';
-  if (pw.length > MAX.pw) return 'That password is too long.';
-  if (!/[a-zA-Z]/.test(pw)) return 'Password must include at least one letter.';
-  if (WEAK_PW.includes(pw.toLowerCase())) return 'That password is too common — choose a stronger one.';
+  if (pw.length < 8) return [tr('Password must be at least 8 characters.'), 'password'];
+  if (pw.length > MAX.pw) return [tr('That password is too long.'), 'password'];
+  if (!/[a-zA-Z]/.test(pw)) return [tr('Password must include at least one letter.'), 'password'];
+  if (WEAK_PW.includes(pw.toLowerCase())) return [tr('That password is too common — choose a stronger one.'), 'password'];
   return null;
 }
 
@@ -1711,44 +1760,158 @@ async function handleAuthSubmit(form) {
   const f = mode === 'signup'
     ? { username: (fd.get('username') || '').trim(), email: (fd.get('login') || '').trim(), password: fd.get('password') || '' }
     : { id: (fd.get('login') || '').trim(), password: fd.get('password') || '' };
-  if (mode === 'signup') { const err = validateSignup(f); if (err) { setAuthError(err); return; } }
-  if (mode === 'signin') { const blk = rlBlocked(); if (blk) { setAuthError(rlMessage(blk)); return; } }
+  if (mode === 'signup') { const err = validateSignup(f); if (err) { setAuthError(err[0], err[1]); return; } }
+  if (mode === 'signin') {
+    // Say which box is empty instead of bouncing them off the server with a
+    // generic "wrong email or password" they can't act on.
+    if (!f.id) { setAuthError(CLOUD_ENABLED ? tr('Enter your email.') : tr('Enter your email or username.'), 'login'); return; }
+    if (!f.password) { setAuthError(tr('Enter your password.'), 'password'); return; }
+    const blk = rlBlocked(); if (blk) { setAuthError(rlMessage(blk)); return; }
+  }
   setAuthError(''); setAuthBusy(true);
   try {
     await doEmailAuth(mode, f);
     if (mode === 'signin') rlReset();
-    closeSheet(); showHome(false); toast(mode === 'signup' ? 'Account created' : 'Signed in');
+    rememberLoginId(mode === 'signup' ? f.email : f.id);
+    closeSheet(); showHome(false); toast(mode === 'signup' ? tr('Account created') : tr('Signed in'));
   }
-  catch (e) { if (mode === 'signin') rlRecordFail(); setAuthError(humanAuthError(e)); }
+  // A wrong password is the overwhelmingly common failure, so land the cursor
+  // there — but never on a rate-limit/network error, where retyping won't help.
+  catch (e) {
+    if (mode === 'signin') rlRecordFail();
+    const code = (e && e.code) || '';
+    const pwField = ['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential'].includes(code) || (e && e.message === AUTH_FAIL_MSG);
+    setAuthError(humanAuthError(e), pwField ? 'password' : '');
+  }
   setAuthBusy(false);
 }
-async function handleResetSubmit(form) {
-  const email = (new FormData(form).get('email') || '').trim();
-  if (!email) return;
-  const btn = document.getElementById('reset-submit');
-  const err = document.getElementById('reset-error');
-  // Reset emails cost nothing to request, so without a cap this form can be
-  // used to flood someone's inbox from any device.
+/* ---- forgot password ----
+   Three deliberate choices here. (1) The sheet does not close on success: a
+   toast that vanishes is the wrong place to say "now go and check your inbox",
+   and people need to re-read the address they typed. (2) The confirmation is
+   worded so it never reveals whether the address is registered (same rule as
+   AUTH_FAIL_MSG). (3) Resend is offered, but on a cooldown — the real reason a
+   link "doesn't arrive" is usually the spam folder, so say that first. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+let resetEmail = '';           // address the last link was sent to (for Resend)
+let resendAt = 0;              // timestamp the Resend button unlocks
+function openForgotSheet(prefill = '') {
+  openSheet(`
+    <h2 class="sheet-title">${esc(tr('Reset your password'))}</h2>
+    <p class="sheet-sub">${esc(tr('Enter the email you signed up with and we\'ll send you a link to choose a new password.'))}</p>
+    <form id="reset-form" class="auth-form" novalidate>
+      ${fld(tr('Email'), `name="email" type="email" value="${esc(prefill)}" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send"`)}
+      <p class="auth-error" id="reset-error" role="alert"></p>
+      <button class="btn btn-c btn-block btn-load" type="submit" id="reset-submit" style="--c:#5A63E0;--on:#fff"><span class="btn-txt">${esc(tr('Send reset link'))}</span></button>
+    </form>
+    <button class="btn btn-ghost btn-block" style="margin-top:8px" data-auth="back-to-signin">${esc(tr('Back to sign in'))}</button>
+  `);
+}
+function openResetSentSheet(email) {
+  resetEmail = email;
+  resendAt = Date.now() + 30000;
+  openSheet(`
+    <div class="auth-done">
+      <span class="auth-done-ic">${I.mailSent}</span>
+      <h2 class="sheet-title">${esc(tr('Check your inbox'))}</h2>
+      <p class="sheet-sub">${tr('If {email} has a QuickList account, a link to set a new password is on its way.').replace('{email}', `<b class="auth-mail">${esc(email)}</b>`)}</p>
+      <p class="auth-tip">${esc(tr('It can take a minute to arrive. If you don\'t see it, look in your spam folder.'))}</p>
+    </div>
+    <button class="btn btn-c btn-block" data-auth="back-to-signin" style="--c:#5A63E0;--on:#fff">${esc(tr('Back to sign in'))}</button>
+    <div class="auth-links auth-links-c"><button class="link" id="resend-btn" data-auth="resend"></button></div>
+  `);
+  tickResend();
+}
+/* Self-cleaning countdown: it stops as soon as its own button leaves the DOM,
+   so closing the sheet can never leave a timer running. */
+function tickResend() {
+  const btn = document.getElementById('resend-btn');
+  if (!btn) return;
+  const left = Math.ceil((resendAt - Date.now()) / 1000);
+  if (left > 0) {
+    btn.textContent = tr('Send it again in {n}s').replace('{n}', left);
+    btn.disabled = true; btn.classList.add('link-off');
+    setTimeout(tickResend, 500);
+  } else {
+    btn.textContent = tr('Send it again');
+    btn.disabled = false; btn.classList.remove('link-off');
+  }
+}
+async function resendReset() {
+  if (!resetEmail || Date.now() < resendAt) return;
+  const btn = document.getElementById('resend-btn');
   const blk = resetThrottle.blocked();
-  if (blk) { if (err) err.textContent = `Too many reset emails. Try again in ${throttleMins(blk)}.`; return; }
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  if (blk) { if (btn) { btn.textContent = tr('Too many reset emails. Try again in {t}.').replace('{t}', throttleMins(blk)); btn.disabled = true; btn.classList.add('link-off'); } return; }
+  if (btn) { btn.textContent = tr('Sending…'); btn.disabled = true; btn.classList.add('link-off'); }
+  const e = await sendReset(resetEmail);
+  if (e) {
+    // Don't claim it went out when it didn't — let them try again straight away.
+    toast(humanAuthError(e));
+    resendAt = 0; tickResend();
+    return;
+  }
+  resendAt = Date.now() + 30000;
+  toast(tr('Sent again'));
+  tickResend();
+}
+/* Sends the link and swallows "user-not-found" — answering differently for an
+   unknown address would turn this form into an account-existence oracle. */
+async function sendReset(email) {
   try {
     const c = await ensureCloud();
     resetThrottle.recordFail();   // count every request, sent or not
     await c.authm.sendPasswordResetEmail(c.auth, email);
-    closeSheet(); toast(tr('If that email has an account, a reset link is on its way'));
+    return null;
   } catch (e) {
-    // "user-not-found" would confirm which emails are registered — answer
-    // exactly like a success instead.
-    if (((e && e.code) || '') === 'auth/user-not-found') { closeSheet(); toast(tr('If that email has an account, a reset link is on its way')); return; }
-    if (err) err.textContent = humanAuthError(e);
-    if (btn) { btn.disabled = false; btn.textContent = 'Send reset link'; }
+    if (((e && e.code) || '') === 'auth/user-not-found') return null;
+    return e;
   }
 }
-function setAuthError(msg) { const el = $('#auth-error'); if (el) el.textContent = msg || ''; }
+async function handleResetSubmit(form) {
+  const email = (new FormData(form).get('email') || '').trim();
+  const err = document.getElementById('reset-error');
+  const fail = m => { if (err) { err.innerHTML = I.warn + '<span>' + esc(m) + '</span>'; } shakeForm(form); const f = form.querySelector('[name="email"]'); if (f) f.focus(); };
+  // Catch a mistyped address here rather than after a round trip that would
+  // "succeed" silently (the anti-enumeration answer hides real typos).
+  if (!email) return fail(tr('Enter the email you signed up with.'));
+  if (!EMAIL_RE.test(email) || email.length > MAX.email) return fail(tr('That email address looks wrong.'));
+  // Reset emails cost nothing to request, so without a cap this form can be
+  // used to flood someone's inbox from any device.
+  const blk = resetThrottle.blocked();
+  if (blk) return fail(tr('Too many reset emails. Try again in {t}.').replace('{t}', throttleMins(blk)));
+  const btn = document.getElementById('reset-submit');
+  if (btn) { btn.disabled = true; btn.classList.add('loading'); }
+  const e = await sendReset(email);
+  if (e) {
+    fail(humanAuthError(e));
+    if (btn) { btn.disabled = false; btn.classList.remove('loading'); }
+    return;
+  }
+  openResetSentSheet(email);
+}
+/* An error nobody notices is an error that gets hit twice: the message now
+   carries an icon, nudges the form, and puts the cursor back in the field that
+   needs fixing (`field` = a name= attribute, when we know which one it was). */
+function shakeForm(form) {
+  if (!form) return;
+  form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+  buzz(18);
+}
+function setAuthError(msg, field) {
+  const el = $('#auth-error'); if (!el) return;
+  el.innerHTML = msg ? I.warn + '<span>' + esc(msg) + '</span>' : '';
+  if (!msg) return;
+  const form = $('#auth-form');
+  shakeForm(form);
+  const f = form && field && form.querySelector('[name="' + field + '"]');
+  if (f) { try { f.focus(); if (f.type !== 'password') f.select(); } catch (e) { } }
+}
 function setAuthBusy(b) {
+  // The label stays put and a spinner fades in over it — swapping the text for
+  // "Please wait…" made the button jump width mid-tap.
   authBusy = b; const btn = $('#auth-submit');
-  if (btn) { btn.disabled = b; btn.textContent = b ? 'Please wait…' : (authMode === 'signup' ? 'Create account' : 'Sign in'); }
+  if (btn) { btn.disabled = b; btn.classList.toggle('loading', !!b); }
+  const g = $('.btn-google'); if (g) g.disabled = !!b;
 }
 function humanAuthError(e) {
   const c = (e && e.code) || '';
@@ -1762,10 +1925,16 @@ function humanAuthError(e) {
     'auth/wrong-password': AUTH_FAIL_MSG,
     'auth/user-not-found': AUTH_FAIL_MSG,
     'auth/invalid-credential': AUTH_FAIL_MSG,
+    'auth/too-many-requests': 'Too many attempts from this device. Wait a moment and try again.',
+    'auth/user-disabled': 'This account has been disabled.',
     'auth/popup-closed-by-user': 'Sign-in was cancelled.',
+    'auth/popup-blocked': 'Your browser blocked the Google window — allow pop-ups and try again.',
     'auth/network-request-failed': 'Network problem — check your connection.',
   };
-  return map[c] || (e && e.message) || 'Something went wrong — try again.';
+  // The map holds English source strings (they ARE the translation keys), so
+  // translating happens once, here, at display time — never at module load,
+  // where the language isn't known yet.
+  return tr(map[c] || (e && e.message) || 'Something went wrong — try again.');
 }
 function initAuth() {
   if (!CLOUD_ENABLED) return;            // local/guest only — nothing async to do
@@ -3243,6 +3412,23 @@ $('#sort-btn').addEventListener('click', openFindSheet);
 $('#achv-btn').addEventListener('click', () => { achvTab = 'badges'; openAchievementsSheet(); });
 $('#settings-btn').addEventListener('click', openSettingsSheet);
 $('#avatar').addEventListener('click', () => { authMode = 'signin'; openAccountSheet(); });
+/* Caps Lock is the single most common reason a password "stops working", and on
+   a hardware keyboard nothing tells you it's on — the field just keeps failing.
+   Capture phase so it still fires while the sheet handles its own keys. */
+function updateCapsHint(e) {
+  const el = e.target;
+  if (!el || el.name !== 'password') return;
+  const hint = $('#caps-hint'); if (!hint) return;
+  let on = false;
+  try { on = !!(e.getModifierState && e.getModifierState('CapsLock')); } catch (err) { }
+  hint.hidden = !on;
+}
+document.addEventListener('keydown', updateCapsHint, true);
+document.addEventListener('keyup', updateCapsHint, true);
+document.addEventListener('focusout', e => {
+  if (e.target && e.target.name === 'password') { const h = $('#caps-hint'); if (h) h.hidden = true; }
+}, true);
+
 document.addEventListener('submit', e => {
   // getAttribute, NOT .id: a form control named "id" shadows the form's .id
   // property (that's how the login form once slipped past this handler and
