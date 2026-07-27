@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 66;
+const APP_VERSION_CODE = 67;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -112,7 +112,10 @@ const norm = s => String(s).trim().toLowerCase();
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ---- input sanitisation: trim, strip control chars, cap length ---- */
-const MAX = { title: 80, item: 200, items: 500, lists: 500, user: 40, email: 120, pw: 200, img: 900000 };
+const MAX = { title: 80, item: 200, items: 500, lists: 500, user: 40, email: 120, pw: 200, img: 900000, members: 50 };
+// Firebase auth uids: opaque, alphanumeric-ish, 128 chars max. Validated on the
+// way in because members[] arrives from OTHER people's clients.
+const cleanUid = u => (typeof u === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(u)) ? u : null;
 // Anchored to the full string: the base64 charset can't contain "<>'& so a
 // crafted value from a shared-list peer can't break out of the src attribute.
 const isImgData = s => typeof s === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s) && s.length <= MAX.img;
@@ -273,8 +276,15 @@ const activeKey = () => session ? dataKeyFor(session.uid) : KEY;
 
 const newStats = () => ({ created: 0, completed: 0, checked: 0, streak: 0, bestStreak: 0, streakDay: '', since: Date.now() });
 function blank() { return { v: 1, lists: [], trash: [], nextColor: 0, sort: 'recent', filterColor: null, stats: newStats(), updatedAt: Date.now() }; }
-const TRASH_DAYS = 30, TRASH_MAX = 50;
+const TRASH_DAYS = 30, TRASH_MAX = 50;    // restorable window ("Recently deleted")
+// Deletion markers must outlive the restorable window: a stale copy of a list
+// (old cloud doc, another device that was offline, an adopted guest copy) can
+// show up long after the 30 days, and the ONLY thing standing between it and a
+// silent resurrection is the tombstone. So expired/purged records degrade to a
+// bare {id, deletedAt, purged} marker instead of vanishing.
+const TOMB_DAYS = 180, TOMB_MAX = 300;    // tombstone (delete-marker) window
 const trashFresh = t => Number.isFinite(t.deletedAt) && Date.now() - t.deletedAt < TRASH_DAYS * 864e5;
+const tombFresh = t => Number.isFinite(t.deletedAt) && Date.now() - t.deletedAt < TOMB_DAYS * 864e5;
 const validColor = c => (PALETTE.some(p => p.hex === c) ? c : PALETTE[0].hex);
 const cleanId = id => (typeof id === 'string' && /^[\w-]{1,40}$/.test(id)) ? id : uid();
 function normStats(st) {
@@ -302,6 +312,16 @@ function normList(l) {
     currency: normCcy(l.currency),
     code: (typeof l.code === 'string' && /^[A-Z0-9]{4,10}$/.test(l.code)) ? l.code : null,
     shared: !!(l.shared && typeof l.code === 'string' && /^[A-Z0-9]{4,10}$/.test(l.code)),
+    // ---- collaboration metadata (only meaningful once a list is shared) ----
+    // ownerId: the auth uid that created the share; the only one who may change
+    // permissions or revoke the share. members: everyone who has joined, so the
+    // roster is visible and the rules can be enforced server-side. perms: what
+    // NON-owners may do — 'edit' (default, unchanged behaviour) or 'view'.
+    ownerId: cleanUid(l.ownerId),
+    members: Array.isArray(l.members)
+      ? [...new Set(l.members.map(cleanUid).filter(Boolean))].slice(0, MAX.members)
+      : [],
+    perms: l.perms === 'view' ? 'view' : 'edit',
     createdAt: Number.isFinite(l.createdAt) ? l.createdAt : Date.now(),
     updatedAt: Number.isFinite(l.updatedAt) ? l.updatedAt : Date.now(),
     items: l.items.slice(0, MAX.items)
@@ -333,11 +353,18 @@ function normalize(s) {
     lists: s.lists.slice(0, MAX.lists)
       .filter(l => l && typeof l === 'object' && Array.isArray(l.items))
       .map(normList),
-    // Recently deleted: full lists parked for 30 days, then purged on load.
+    // Recently deleted: full lists stay restorable for 30 days, then the
+    // record degrades to a bare tombstone (contents gone, deletion marker
+    // kept) so stale copies elsewhere can never resurrect the list.
     trash: (Array.isArray(s.trash) ? s.trash : [])
-      .filter(t => t && typeof t === 'object' && Array.isArray(t.items) && trashFresh(t))
-      .slice(0, TRASH_MAX)
-      .map(t => ({ ...normList(t), deletedAt: Math.floor(t.deletedAt) })),
+      .filter(t => t && typeof t === 'object' && Array.isArray(t.items) && tombFresh(t))
+      .sort((x, y) => (y.deletedAt || 0) - (x.deletedAt || 0))
+      .slice(0, TOMB_MAX)
+      .map((t, i) => {
+        const rec = { ...normList(t), deletedAt: Math.floor(t.deletedAt) };
+        if (t.purged || !trashFresh(t) || i >= TRASH_MAX) { rec.items = []; rec.purged = true; }
+        return rec;
+      }),
   };
   return out;
 }
@@ -386,15 +413,19 @@ function deleteList(id) {
   if (removed.code) unsubscribeShared(removed.code);
   if (!state.trash) state.trash = [];
   state.trash.unshift({ ...removed, deletedAt: Date.now() });
-  state.trash = state.trash.slice(0, TRASH_MAX);
-  save();
+  state.trash = state.trash.slice(0, TOMB_MAX);   // normalize() degrades the tail to tombstones
+  // A delete is the one write that MUST reach the cloud immediately: the usual
+  // 1.2s debounce dies silently if the user signs out or closes the app right
+  // after, and the stale cloud copy then resurrects the list on the next
+  // sign-in (the "deleted lists come back" bug).
+  save(); cloudPushNow();
   if (view.name === 'detail' && view.id === id) showHome(false); else renderHome();
   toast(tr('List deleted'), tr('Undo'), () => {
     const t = state.trash.findIndex(x => x.id === id);
     if (t >= 0) state.trash.splice(t, 1);
     state.lists.splice(Math.min(i, state.lists.length), 0, removed);
     if (removed.shared && removed.code) subscribeShared(removed);
-    save(); rerender();
+    save(); cloudPushNow(); rerender();
   });
 }
 function archiveList(id) {
@@ -410,17 +441,23 @@ function unarchiveList(id) {
 }
 function restoreTrash(id) {
   const t = (state.trash || []).findIndex(x => x.id === id); if (t < 0) return;
+  if (state.trash[t].purged) return;               // bare tombstone — nothing left to restore
   const [rec] = state.trash.splice(t, 1);
-  const { deletedAt, ...list } = rec;
+  const { deletedAt, purged, ...list } = rec;
   list.archived = false; list.updatedAt = Date.now();
   state.lists.unshift(list);
   if (list.shared && list.code) subscribeShared(list);
-  save(); rerender();
+  save(); cloudPushNow(); rerender();
   toast(tr('List restored'));
 }
 function purgeTrash(id) {
   const t = (state.trash || []).findIndex(x => x.id === id); if (t < 0) return;
-  state.trash.splice(t, 1); save();
+  // The CONTENTS go now; the deletion marker stays. Dropping the record
+  // entirely would leave nothing to veto a stale copy of this list arriving
+  // from an old cloud doc or another device — the exact "deleted lists come
+  // back" bug. normalize() ages the marker out after TOMB_DAYS.
+  state.trash[t] = { id: state.trash[t].id, title: '', color: state.trash[t].color, items: [], deletedAt: state.trash[t].deletedAt, purged: true };
+  save(); cloudPushNow();
   toast(tr('Deleted forever'));
 }
 function duplicateList(id) {
@@ -428,11 +465,11 @@ function duplicateList(id) {
   // Copy EVERY item field (a dropped argument here once silently lost photos on
   // duplicate). The copy is always PRIVATE: spreading src would carry code/shared
   // over, and two local lists pushing to the same shared/{code} doc fight forever.
-  const copy = { ...src, id: uid(), pinned: false, code: null, shared: false, title: src.title ? src.title + ' copy' : '', items: src.items.map(it => mkItem(it.text, it.done, it.qty, it.img, it.bg)), createdAt: Date.now(), updatedAt: Date.now() };
+  const copy = { ...src, id: uid(), pinned: false, code: null, shared: false, ownerId: null, members: [], perms: 'edit', title: src.title ? src.title + ' copy' : '', items: src.items.map(it => mkItem(it.text, it.done, it.qty, it.img, it.bg)), createdAt: Date.now(), updatedAt: Date.now() };
   state.lists.unshift(copy); bumpStat('created'); save(); checkBadges(); openDetailFromSheet(copy.id); toast(tr('List duplicated'));
 }
 function clearDone(id) {
-  const l = getList(id); if (!l) return;
+  const l = getList(id); if (!l || !guardEdit(l)) return;
   const removed = l.items.filter(i => i.done);
   if (!removed.length) { toast(tr('Nothing checked off yet')); return; }
   l.items = l.items.filter(i => !i.done); touch(l); save(); rerender();
@@ -818,12 +855,53 @@ async function cloudPull(uid) {
 }
 function schedulePush() {
   if (!session || session.provider !== 'cloud') return;
-  clearTimeout(pushTimer); pushTimer = setTimeout(cloudPush, 1200);
+  clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushTimer = null; cloudPush(); }, 1200);
 }
+/* Push NOW, skipping the debounce — for writes whose loss corrupts data
+   (deletes, restores, sign-out). Ordinary edits keep the 1.2s debounce. */
+function cloudPushNow() {
+  if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+  return cloudPush();
+}
+/* Flush every pending write (account doc + shared lists). Awaited on sign-out
+   so nothing dies with the session; fired best-effort when the app is being
+   backgrounded or closed. */
+function flushPushes() {
+  const jobs = [];
+  if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; jobs.push(cloudPush()); }
+  for (const code of Object.keys(sharedPushTimers)) {
+    clearTimeout(sharedPushTimers[code]); delete sharedPushTimers[code];
+    const l = (state && state.lists || []).find(x => x.code === code);
+    if (l) jobs.push(pushSharedNow(l));
+  }
+  return Promise.allSettled(jobs);
+}
+/* Publishing is a read-modify-write inside a TRANSACTION, not a blind
+   overwrite. A plain setDoc replaces the whole document, so whichever device
+   pushed last silently erased anything the other one had just added —
+   including the deletion markers in `trash`. That let a device which had not
+   yet seen a delete republish the list, and it came back for everyone.
+   Merging against the live document (same rules as any other sync: last write
+   wins per list, deletion markers veto) makes the write order irrelevant. */
 async function cloudPush() {
   if (!session || session.provider !== 'cloud') return;
-  try { const c = await ensureCloud(); await c.fs.setDoc(c.fs.doc(c.db, 'users', session.uid), JSON.parse(JSON.stringify(state))); }
-  catch (e) { /* offline — kept in local cache, retried on next change */ }
+  const uid = session.uid;
+  try {
+    const c = await ensureCloud();
+    const ref = c.fs.doc(c.db, 'users', uid);
+    await c.fs.runTransaction(c.db, async tx => {
+      const snap = await tx.get(ref);
+      const remote = snap.exists() ? normalize(snap.data()) : null;
+      // Local state leads (it is what the user is looking at); the remote only
+      // contributes lists this device hasn't seen and deletions it hasn't
+      // learned about yet.
+      const merged = remote ? mergeStates(state, remote) : state;
+      tx.set(ref, JSON.parse(JSON.stringify(merged)));
+    });
+  } catch (e) {
+    // Offline, or the transaction lost too many retries: the state is safe in
+    // the local cache and the next change pushes again.
+  }
 }
 
 /* ====================== 3d. Collaborative lists (share by code) ======================
@@ -852,7 +930,44 @@ async function ensureAuthToken() {
   return c;
 }
 const normRemoteList = rl => { const s = normalize({ lists: [rl] }); return s && s.lists[0]; };
-const sharePayload = l => ({ code: l.code, title: l.title || '', color: l.color, items: JSON.parse(JSON.stringify(l.items || [])), updatedAt: l.updatedAt || Date.now() });
+/* The shared document. Beyond the content it carries the collaboration
+   metadata: who owns the share (ownerId — the only one who may change the
+   permission or revoke it), who has joined (members), which local list it
+   originated from (listId), when it was created, and what non-owners may do
+   (perms). The Firestore rules validate every one of these server-side. */
+const sharePayload = l => ({
+  code: l.code,
+  listId: l.id,
+  title: l.title || '',
+  color: l.color,
+  items: JSON.parse(JSON.stringify(l.items || [])),
+  ownerId: l.ownerId || '',
+  members: (l.members || []).slice(0, MAX.members),
+  perms: l.perms === 'view' ? 'view' : 'edit',
+  createdAt: l.createdAt || Date.now(),
+  updatedAt: l.updatedAt || Date.now(),
+});
+/* The uid this device currently writes as: the signed-in account when there is
+   one, otherwise the invisible anonymous identity used for shared lists. */
+const authUid = () => (cloud && cloud.auth && cloud.auth.currentUser && cloud.auth.currentUser.uid) || null;
+/* May I change this list? Always yes for a private or owned list; for a shared
+   one, only when the owner left it editable. Single predicate — every guard
+   and the read-only rendering ask this one question. */
+function canEdit(l) {
+  if (!l || !l.shared || l.perms !== 'view') return true;
+  return !l.ownerId || l.ownerId === authUid();
+}
+/* Guard for every mutation boundary. Returns false (and says why once) when the
+   list is view-only for this device — so a write can never be applied locally
+   and then silently rejected by the security rules, which would look like data
+   loss. The UI already hides the controls; this is the programmatic backstop
+   for paste, voice, keyboard and drag paths. */
+function guardEdit(l) {
+  if (canEdit(l)) return true;
+  toast(tr('This list is view-only — ask the owner for editing rights'));
+  buzz(20);
+  return false;
+}
 
 async function pushSharedNow(l) {
   if (!CLOUD_ENABLED || !l || !l.shared || !l.code) return;
@@ -862,7 +977,9 @@ async function pushSharedNow(l) {
 function schedulePushShared(l) {
   if (!CLOUD_ENABLED || !l || !l.shared || !l.code) return;
   clearTimeout(sharedPushTimers[l.code]);
-  sharedPushTimers[l.code] = setTimeout(() => pushSharedNow(l), 900);
+  // The entry is removed once fired so flushPushes() only re-sends writes that
+  // are genuinely still pending, not every list ever shared this session.
+  sharedPushTimers[l.code] = setTimeout(() => { delete sharedPushTimers[l.code]; pushSharedNow(l); }, 900);
 }
 function subscribeShared(l) {
   if (!CLOUD_ENABLED || !l || !l.code || sharedUnsubs[l.code]) return;
@@ -877,6 +994,12 @@ function subscribeShared(l) {
       if (!local) return;
       if ((remote.updatedAt || 0) <= (local.updatedAt || 0)) return;  // ours is newer/equal
       local.title = rl.title; local.color = rl.color; local.items = rl.items; local.updatedAt = remote.updatedAt;
+      // Collaboration metadata travels with the content, so a permission change
+      // or a new member reaches every device on the same snapshot. ownerId is
+      // only ever ADOPTED (never cleared) — a legacy doc without one must not
+      // wipe the owner a newer client has already established.
+      if (rl.ownerId) local.ownerId = rl.ownerId;
+      local.members = rl.members; local.perms = rl.perms;
       writeData(activeKey(), state);   // persist WITHOUT re-pushing
       if (view.name === 'detail' && view.id === local.id) { if (!editingNow()) { noAnim = true; renderDetail(); } }
       else if (view.name === 'home') renderHome();
@@ -884,6 +1007,11 @@ function subscribeShared(l) {
   }).catch(() => { });
 }
 function unsubscribeShared(code) { if (sharedUnsubs[code]) { try { sharedUnsubs[code](); } catch (e) { } delete sharedUnsubs[code]; } }
+/* Drop every live shared-list listener. Called when the session changes: the
+   lists belong to the account that is going away, so keeping their listeners
+   attached both leaks them into the next session and makes them fire against
+   an identity that no longer has access. */
+function unsubscribeAllShared() { for (const code of Object.keys(sharedUnsubs)) unsubscribeShared(code); }
 function resubscribeAllShared() { if (!CLOUD_ENABLED) return; for (const l of (state.lists || [])) if (l.shared && l.code) subscribeShared(l); }
 
 /* Map Firebase failures to a message that tells the user exactly what to fix
@@ -901,10 +1029,15 @@ async function ensureShared(l) {
   if (l.shared && l.code) return l.code;
   const c = await ensureAuthToken();
   const code = genCode();
+  // Whoever presses Share owns the share: only this uid may later flip the
+  // permission or revoke it, and the rules pin ownerId as immutable.
+  const owner = authUid();
+  const meta = { ...l, code, shared: true, ownerId: owner, members: owner ? [owner] : [], perms: 'edit' };
   // Write FIRST and await it: if the rules aren't deployed or anon auth is off,
   // this throws and we surface the reason — we never show a code that doesn't work.
-  await c.fs.setDoc(c.fs.doc(c.db, 'shared', code), sharePayload({ ...l, code, shared: true }));
-  l.code = code; l.shared = true; touch(l); save();
+  await c.fs.setDoc(c.fs.doc(c.db, 'shared', code), sharePayload(meta));
+  l.code = code; l.shared = true; l.ownerId = owner; l.members = meta.members; l.perms = 'edit';
+  touch(l); save();
   subscribeShared(l); checkBadges();
   return code;
 }
@@ -918,7 +1051,9 @@ async function createShare(id) {
 }
 function stopSharing(id) {
   const l = getList(id); if (!l) return;
-  const code = l.code; l.shared = false; l.code = null; touch(l); save();
+  // This copy leaves the collaboration entirely: drop the share identity too,
+  // or a later re-share would push under the old owner/roster.
+  const code = l.code; l.shared = false; l.code = null; l.ownerId = null; l.members = []; l.perms = 'edit'; touch(l); save();
   if (code) unsubscribeShared(code);
   closeSheet(); rerender(); toast(tr('Stopped syncing — this copy is now private'));
 }
@@ -936,11 +1071,31 @@ async function joinByCode(raw) {
   const snap = await c.fs.getDoc(c.fs.doc(c.db, 'shared', code));
   if (!snap.exists()) { joinThrottle.recordFail(); throw new Error('No list found with that code'); }
   joinThrottle.reset();
-  const rl = normRemoteList(snap.data());
+  const remote = snap.data();
+  const rl = normRemoteList(remote);
   const l = mkList(rl ? rl.color : undefined);
   l.title = rl ? rl.title : ''; l.items = rl ? rl.items : []; l.code = code; l.shared = true;
-  l.updatedAt = snap.data().updatedAt || Date.now();
-  state.lists.unshift(l); save(); subscribeShared(l); checkBadges();
+  // Adopt the share's identity: the local copy keeps its own list id, but owner,
+  // roster and permission come from the shared document.
+  l.ownerId = rl ? rl.ownerId : null;
+  l.perms = rl ? rl.perms : 'edit';
+  l.members = rl ? rl.members : [];
+  l.updatedAt = remote.updatedAt || Date.now();
+  // Join the roster so the owner can see who is in, then publish it. A legacy
+  // document (created before this model) has no ownerId — claim nothing, just
+  // register as a member; the owner's client fills ownerId on its next push.
+  const me = authUid();
+  if (me && !l.members.includes(me) && l.members.length < MAX.members) {
+    l.members = [...l.members, me];
+    // The roster edit needs a NEWER timestamp than the doc it came from, or
+    // every other device's "ours is newer/equal" guard drops the update and
+    // the owner never sees the new member.
+    touch(l);
+    state.lists.unshift(l); save(); pushSharedNow(l);
+  } else {
+    state.lists.unshift(l); save();
+  }
+  subscribeShared(l); checkBadges();
   return l;
 }
 
@@ -1025,7 +1180,11 @@ function cloudSubscribe() {
       if (!remote) return;
       // MERGE (never drop the list you're working on) instead of replacing wholesale
       const merged = mergeStates(remote, state);
-      if (JSON.stringify(merged.lists) === JSON.stringify(state.lists)) return; // nothing actually changed
+      // Compare trash too: a snapshot that only carries a new deletion marker
+      // from another device must still be persisted, or this device's cache
+      // stays tombstone-blind and can resurrect the list later.
+      if (JSON.stringify(merged.lists) === JSON.stringify(state.lists)
+        && JSON.stringify(merged.trash) === JSON.stringify(state.trash)) return; // nothing actually changed
       state = merged; writeData(activeKey(), state);
       // re-render in place; a background sync must NEVER navigate you away or interrupt typing
       if (!sheetOpen() && !editingNow()) rerender();
@@ -1048,7 +1207,7 @@ function mergeStates(primary, secondary) {
   // wins and leaves the trash.
   const trashMap = new Map();
   for (const t of [...(a.trash || []), ...(b.trash || [])]) {
-    if (!trashFresh(t)) continue;
+    if (!tombFresh(t)) continue;   // tombstones stay valid far beyond the restorable window
     const ex = trashMap.get(t.id);
     if (!ex || (t.deletedAt || 0) > (ex.deletedAt || 0)) trashMap.set(t.id, t);
   }
@@ -1076,13 +1235,32 @@ function mergeStates(primary, secondary) {
   return {
     ...a,
     lists: [...map.values()].sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0)),
-    trash: [...trashMap.values()].sort((x, y) => (y.deletedAt || 0) - (x.deletedAt || 0)).slice(0, TRASH_MAX),
+    trash: [...trashMap.values()].sort((x, y) => (y.deletedAt || 0) - (x.deletedAt || 0)).slice(0, TOMB_MAX),
     stats,
     nextColor: Math.max(a.nextColor || 0, b.nextColor || 0),
     updatedAt: Date.now(),
   };
 }
+/* Adoption is a MOVE, not a copy. The guest store used to keep every list a
+   sign-up had adopted into the account, so signing out re-showed (and a later
+   sign-in into an emptied account even re-adopted) stale copies of lists the
+   account had long deleted — the "deleted lists come back" bug. Any guest
+   list whose id the account already carries — alive, or as a deletion marker
+   in its trash — is by construction such an adopted copy (ids are random, a
+   match can only mean "same list"), so it is removed from the guest store.
+   Work done as a signed-out guest keeps its own fresh ids and is untouched. */
+function scrubGuestStore(account) {
+  if (!account) return;
+  const guest = readData(KEY);
+  if (!guest) return;
+  const owned = new Set([...(account.lists || []).map(l => l.id), ...(account.trash || []).map(t => t.id)]);
+  const lists = guest.lists.filter(l => !owned.has(l.id));
+  const trash = (guest.trash || []).filter(t => !owned.has(t.id));
+  if (lists.length === guest.lists.length && trash.length === (guest.trash || []).length) return;
+  writeData(KEY, { ...guest, lists, trash, updatedAt: Date.now() });
+}
 async function activateSession(user, { adoptGuest = false } = {}) {
+  unsubscribeAllShared();            // listeners from the previous session must not leak into this one
   session = user; saveSession(session);
   let base = readData(activeKey());                  // this account's cache on this device
   if (user.provider === 'cloud') {
@@ -1096,16 +1274,25 @@ async function activateSession(user, { adoptGuest = false } = {}) {
   state = normalize(base) || blank();
   touchStreak();                                     // count today for this account (quietly — no toast on sign-in)
   writeData(activeKey(), state);
+  scrubGuestStore(state);                            // adopted copies leave the guest store for good
   snapshotBadges();                                  // baseline for this account (no false "unlocked" toasts)
   if (user.provider === 'cloud') { cloudPush(); cloudSubscribe(); writeProfile(user); schedulePublishRank(); }
+  resubscribeAllShared();            // live sync for the shared lists this account holds
   refreshAccountUI();
 }
-function endSession() {
+async function endSession() {
+  // A change made moments before signing out (typically a delete) still sits
+  // in the 1.2s debounce; once session is null that push silently no-ops and
+  // the stale cloud copy resurrects the list on the next sign-in. Flush first.
+  try { await flushPushes(); } catch (e) { }
   if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
+  unsubscribeAllShared();                             // the account's shared lists go with it
   if (cloud && cloud.auth && cloud.auth.currentUser) cloud.authm.signOut(cloud.auth).catch(() => { });
+  scrubGuestStore(state);                             // no ghost copies on the signed-out home
   session = null; saveSession(null);
   state = load();
   if (touchStreak()) writeData(activeKey(), state);   // the guest data keeps its own streak
+  resubscribeAllShared();                             // …and the guest's own shared lists come back
   snapshotBadges(); refreshAccountUI();
 }
 
@@ -1245,7 +1432,7 @@ async function deleteAccount() {
     toast(tr('Account deleted'));
   } catch (e) {
     if (e && e.code === 'auth/requires-recent-login') {
-      closeSheet(); endSession(); showHome(false);
+      closeSheet(); await endSession(); showHome(false);
       toast(tr('Please sign in again, then delete your account'));
     } else toast(tr('Could not delete account — try again'));
   }
@@ -1443,7 +1630,7 @@ async function handleAuth(kind) {
     return openSettingsSheet();
   }
   if (kind === 'guest') { closeSheet(); return; }
-  if (kind === 'signout') { closeSheet(); endSession(); showHome(false); toast(tr('Signed out')); return; }
+  if (kind === 'signout') { closeSheet(); endSession().then(() => { showHome(false); toast(tr('Signed out')); }); return; }
   if (kind === 'sync') {
     try { const r = await cloudPull(session.uid); if (r) { state = mergeStates(r, state); writeData(activeKey(), state); cloudPush(); rerender(); } toast(tr('Synced')); }
     catch (e) { toast(tr('Could not sync right now')); }
@@ -1858,7 +2045,7 @@ function renderHome() {
 function renderHomeFoot() {
   const el = $('#home-foot'); if (!el) return;
   const nArch = state.lists.filter(l => l.archived).length;
-  const nTrash = (state.trash || []).length;
+  const nTrash = (state.trash || []).filter(t => !t.purged).length;   // bare tombstones are sync markers, not content
   el.innerHTML = (nArch || nTrash) ? `<div class="home-foot">
     ${nArch ? `<button class="foot-btn" data-open-archived>${I.box}<span>Archived</span><b>${nArch}</b></button>` : ''}
     ${nTrash ? `<button class="foot-btn" data-open-trash>${I.trash}<span>Recently deleted</span><b>${nTrash}</b></button>` : ''}
@@ -1883,7 +2070,7 @@ function openArchivedSheet() {
     </div>`);
 }
 function openTrashSheet() {
-  const trash = state.trash || [];
+  const trash = (state.trash || []).filter(t => !t.purged);
   if (!trash.length) { closeSheet(); renderHome(); return; }
   const days = t => { const d = Math.floor((Date.now() - t.deletedAt) / 864e5); return d < 1 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
   openSheet(`
@@ -1900,11 +2087,17 @@ function renderDetail() {
   const l = getList(view.id); if (!l) return showHome(false);
   applyHue($('#page-detail'), l.color);
 
+  // View-only shares: one class drives the whole read-only presentation
+  // (composer hidden, grips and row actions gone, title not editable), so the
+  // rule lives in ONE place instead of in every control.
+  const editable = canEdit(l);
+  document.body.classList.toggle('view-readonly', !editable);
   const ti = $('#detail-title');
   if (ti.value !== l.title) ti.value = l.title;
+  ti.readOnly = !editable;
 
   const done = l.items.filter(i => i.done).length, total = l.items.length;
-  $('#detail-meta').innerHTML = `<span class="chip-color"></span>${total ? `${done} of ${total} done` : 'Empty list'}${l.pinned ? ' · pinned' : ''}${l.shared ? ' · shared' : ''}`;
+  $('#detail-meta').innerHTML = `<span class="chip-color"></span>${total ? `${done} of ${total} done` : 'Empty list'}${l.pinned ? ' · pinned' : ''}${l.shared ? ' · shared' : ''}${!editable ? ' · ' + esc(tr('view-only')) : ''}`;
   $('#progress').style.display = total ? '' : 'none';
   $('#progress-fill').style.width = (total ? Math.round(done / total * 100) : 0) + '%';
   renderBudgetBar(l);
@@ -2023,7 +2216,7 @@ function smartLine(line) {
   return pr.text ? { text: pr.text, qty: q.qty, done, price: pr.price } : null;
 }
 function addItems(raw) {
-  const l = getList(view.id); if (!l) return;
+  const l = getList(view.id); if (!l || !guardEdit(l)) return;
   // split on new lines first (preserves per-line markers), then commas within a line
   // Split on newlines, then on commas that SEPARATE items — never on a decimal
   // comma. Most of the world writes "1,20", and the old plain split(',') tore
@@ -2050,7 +2243,7 @@ function addItems(raw) {
   requestAnimationFrame(() => { const d = $('#page-detail'); if (d) d.scrollTo({ top: d.scrollHeight, behavior: 'smooth' }); updateScrollbar(); });
 }
 function bumpQty(id) {
-  const l = getList(view.id); if (!l) return;
+  const l = getList(view.id); if (!l || !guardEdit(l)) return;
   const it = l.items.find(i => i.id === id); if (!it) return;
   it.qty = (it.qty || 1) >= 9 ? 2 : (it.qty || 1) + 1;
   touch(l); save(); buzz(6);
@@ -2141,6 +2334,7 @@ function openImage(itemId) {
   });
 }
 function removeItemImage(itemId) {
+  if (!guardEdit(getList(view.id))) return;
   const l = getList(view.id); const it = l && l.items.find(i => i.id === itemId); if (!it) return;
   it.img = null;
   if (!it.text.trim()) { const idx = l.items.indexOf(it); if (idx >= 0) l.items.splice(idx, 1); }   // image-only item → remove when emptied
@@ -2172,11 +2366,12 @@ const voiceErr = code => {
 
 /* Single writer for the line under the add bar. Messages clear themselves so a
    stale error can never sit there; '' clears immediately. */
-function voiceHint(msg) {
+function voiceHint(msg, live) {
   clearTimeout(hintTimer);
   const el = $('#voice-hint'); if (!el) return;
   el.textContent = msg || '';
-  if (msg) hintTimer = setTimeout(() => { if (!listening) el.textContent = ''; }, 4200);
+  el.classList.toggle('live', !!live);   // gentle breathing while actually recording
+  if (msg && !live) hintTimer = setTimeout(() => { if (!listening) el.textContent = ''; }, 4200);
 }
 
 /* Ask for the microphone explicitly BEFORE starting recognition.
@@ -2196,12 +2391,26 @@ async function ensureMic() {
     return true;
   } catch (e) {
     const n = e && e.name;
-    voiceHint(n === 'NotFoundError' || n === 'DevicesNotFoundError'
-      ? tr('No microphone found')
-      : tr('Microphone blocked — allow it in your browser settings'));
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') voiceHint(tr('No microphone found'));
+    else openMicHelpSheet();   // blocked: show the way out, not a one-line mystery
     buzz(20);
     return false;
   }
+}
+
+/* The polite dead-end screen for a blocked microphone: which switch to flip,
+   where it lives, and what happens to speech. Instructions differ between the
+   installed app (Android app settings) and a browser tab (site permissions). */
+function openMicHelpSheet() {
+  const steps = IS_NATIVE
+    ? [tr('Open your phone’s Settings'), tr('Apps → QuickList → Permissions'), tr('Allow the Microphone, then come back')]
+    : [tr('Tap the lock icon next to the address'), tr('Site settings → Microphone'), tr('Choose Allow, then reload the page')];
+  openSheet(`
+    <h2 class="sheet-title">${esc(tr('Let QuickList hear you'))}</h2>
+    <p class="sheet-sub">${esc(tr('Voice input needs the microphone, and right now it’s blocked.'))}</p>
+    <div class="mic-steps">${steps.map((s, i) => `<div class="mic-step"><b>${i + 1}</b><span>${esc(s)}</span></div>`).join('')}</div>
+    <p class="auth-foot">${I.mic}<span>${esc(tr('Your speech is used only to write the items — QuickList never stores audio.'))}</span></p>
+  `);
 }
 
 /* ---- native speech (installed app) ----
@@ -2238,7 +2447,9 @@ async function toggleVoiceNative(P) {
   try {
     const perm = await P.requestPermissions();
     const st = perm && (perm.speechRecognition || perm.microphone);
-    if (st && st !== 'granted') { voiceHint(tr('Microphone blocked — allow it in your browser settings')); buzz(20); return; }
+    // A denied permission is a dead end the user can't see past — explain the
+    // way out (Settings → Apps → QuickList) instead of a one-line mystery.
+    if (st && st !== 'granted') { openMicHelpSheet(); buzz(20); return; }
   } catch (e) { /* some versions prompt inside start() instead */ }
   if (!nBound) {
     nBound = true;
@@ -2256,12 +2467,25 @@ async function toggleVoiceNative(P) {
   nBase = edPlain(edEl());        // dictation appends to typed text, like the web path
   listening = true;
   $('#mic').classList.add('listening');
-  voiceHint(tr('Listening… tap the mic when you’re done'));
+  voiceHint(tr('Listening… tap the mic when you’re done'), true);
   buzz(10);
   clearTimeout(nTimer);
   nTimer = setTimeout(() => { try { P.stop(); } catch (e) { } finishNativeVoice(); }, 90000);
   try {
-    await P.start({ language: (window.I18N && I18N.bcp47()) || 'en-US', partialResults: true, popup: false });
+    const res = await P.start({ language: (window.I18N && I18N.bcp47()) || 'en-US', partialResults: true, popup: false });
+    // Most Androids stream partials and end via the listeningState listener,
+    // with start() resolving early and empty — nothing to do here. But some
+    // engines/versions deliver the transcript ONLY as start()'s resolution:
+    // without this, those devices "heard" the user and committed nothing.
+    const heard = res && Array.isArray(res.matches) && res.matches[0];
+    if (typeof heard === 'string' && heard) {
+      if (listening && edPlain(edEl()) === nBase) {
+        const el = edEl();
+        edSetText(el, ((nBase ? nBase + ' ' : '') + heard).replace(/\s+/g, ' ').trimStart());
+        scrollCaretIntoView(el); syncSend();
+      }
+      finishNativeVoice();
+    }
   } catch (e) {
     // "No match" after silence is a natural end; anything heard is committed.
     const had = edPlain(edEl()) !== nBase;
@@ -2294,7 +2518,7 @@ async function toggleVoice() {
   rec.onstart = () => {
     listening = true;
     $('#mic').classList.add('listening');
-    voiceHint(tr('Listening… tap the mic when you’re done'));
+    voiceHint(tr('Listening… tap the mic when you’re done'), true);
     buzz(10);
     // Never record forever if the user walks away mid-dictation: stop() after
     // 90s — a natural end, so everything heard so far is still committed.
@@ -2354,6 +2578,7 @@ let drag = null;
 function onPointerDown(e) {
   const handle = e.target.closest('[data-handle]');
   if (!handle) return;                       // anywhere else → 100% native scroll
+  if (!canEdit(getList(view.id))) return;    // view-only: reorder is a mutation too
   const row = handle.closest('.item'); if (!row) return;
   e.preventDefault();
   startDrag(row, e.clientY, e.pointerId);
@@ -2465,7 +2690,7 @@ function onDragEnd() {
 
 /* ====================== item mutations ====================== */
 function toggleItem(itemId) {
-  const l = getList(view.id); if (!l) return;
+  const l = getList(view.id); if (!l || !guardEdit(l)) return;
   const it = l.items.find(i => i.id === itemId); if (!it) return;
   const wasComplete = listIsComplete(l);
   it.done = !it.done; touch(l);
@@ -2486,7 +2711,7 @@ function toggleItem(itemId) {
   checkBadges();
 }
 function deleteItem(itemId) {
-  const l = getList(view.id); if (!l) return;
+  const l = getList(view.id); if (!l || !guardEdit(l)) return;
   const idx = l.items.findIndex(i => i.id === itemId); if (idx < 0) return;
   const row = document.querySelector(`.item[data-id="${itemId}"]`);
   const [removed] = l.items.splice(idx, 1); touch(l); save(); buzz(12);
@@ -2494,7 +2719,7 @@ function deleteItem(itemId) {
   toast(tr('Item deleted'), tr('Undo'), () => { l.items.splice(idx, 0, removed); save(); renderDetail(); });
 }
 function beginEdit(itemId) {
-  const l = getList(view.id); if (!l) return;
+  const l = getList(view.id); if (!l || !guardEdit(l)) return;
   const it = l.items.find(i => i.id === itemId); if (!it) return;
   const span = document.querySelector(`.item-text[data-edit="${itemId}"]`); if (!span) return;
   const raw = it.text + (it.qty > 1 ? ` x${it.qty}` : '');
@@ -2577,10 +2802,28 @@ function listToText(l) {
   lines.push(`— ${tr('Shared from QuickList')}`);
   return lines.join('\n');
 }
-/* The WhatsApp button shares the list as text PLUS a tap-to-open join link:
-   the list is marked as shared (gets its code on first use) so whoever taps
-   the link lands in the same live list. No cloud → text only, like before. */
-async function shareWhatsApp(id) {
+/* One exit door for every invite: the OS share sheet when we have one (the
+   installed app via @capacitor/share, mobile browsers via navigator.share —
+   so WhatsApp, Telegram, SMS, email are all one tap), and a WhatsApp web
+   link only as the desktop fallback. A cancelled share sheet is a user
+   decision, not an error. */
+const nativeShare = () => (IS_NATIVE && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share) || null;
+async function shareOut(text) {
+  const S = nativeShare();
+  if (S) { try { await S.share({ text }); } catch (e) { } return; }
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const url = 'https://wa.me/?text=' + encodeURIComponent(text);
+  const w = window.open(url, '_blank', 'noopener');
+  // Popup blockers can eat a window.open that follows a network wait — offer
+  // the same link again from a direct tap, which is always allowed.
+  if (!w) toast(tr('List ready to share'), tr('Open WhatsApp'), () => window.open(url, '_blank', 'noopener'));
+}
+/* Sharing a list sends an INVITE to that one list, never a dump of its
+   contents (and never anything about other lists). The list gets its live
+   share code on first use, so sender and recipient land in the SAME synced
+   list. No cloud / offline → the plain text export is all that can be sent.
+   "Copy as text" still exports the full formatted list when that's wanted. */
+async function shareInvite(id) {
   const l = getList(id); if (!l) return;
   if (!l.items.length) { toast(tr('Add an item first')); return; }
   let code = '';
@@ -2591,32 +2834,7 @@ async function shareWhatsApp(id) {
       if (!wasShared) rerender();   // show the "shared" pill straight away
     } catch (e) { /* offline / rules missing — still share the text */ }
   }
-  // Sharing is an INVITE to this one list, never a dump of its contents:
-  // the recipient taps the link and sees/edits the live list themselves.
-  // (It used to append the full item-by-item text, which read as "here is
-  // everything", felt like oversharing, and went stale the moment either
-  // side edited.) Link order: the code works with no website at all, the
-  // deep link opens the installed app directly, and the web URL is only a
-  // fallback for someone who hasn't installed QuickList yet.
-  // "Copy as text" still exports the full formatted list when that's wanted.
-  const title = stripFmt(l.title).trim() || tr('My list');
-  const done = l.items.filter(i => i.done).length;
-  const msg = code ? [
-    `${colorDot(l.color)} ${title} — QuickList`,
-    `🛒 ${tr('{n} items', { n: l.items.length })}${done ? ` · ✅ ${done}/${l.items.length}` : ''}`,
-    '',
-    `🔑 ${tr('Join and edit it with me — code')}: ${code}`,
-    `📲 ${joinDeepLink(code)}`,
-    `🌐 ${APP_URL}?join=${code}`,
-  ].join('\n')
-    // No code (cloud off or offline): there is nothing the recipient could
-    // open, so the full text is the only meaningful thing to send.
-    : listToText(l);
-  const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
-  const w = window.open(url, '_blank', 'noopener');
-  // Popup blockers can eat a window.open that follows a network wait — offer
-  // the same link again from a direct tap, which is always allowed.
-  if (!w) toast(tr('List ready to share'), tr('Open WhatsApp'), () => window.open(url, '_blank', 'noopener'));
+  await shareOut(code ? shareMessage(l) : listToText(l));
 }
 async function copyList(id) {
   const l = getList(id); if (!l) return;
@@ -2667,7 +2885,7 @@ function openListMenu(id) {
       <button class="menu-item" data-act="pin" data-id="${id}">${l.pinned ? I.unpin + ' Unpin' : I.pin + ' Pin to top'}</button>
       <button class="menu-item" data-act="color" data-id="${id}">${I.palette} Change colour</button>
       <button class="menu-item" data-act="copy" data-id="${id}">${I.copy} Copy as text</button>
-      <button class="menu-item" data-act="whatsapp" data-id="${id}">${I.whatsapp} Share on WhatsApp</button>
+      <button class="menu-item" data-act="whatsapp" data-id="${id}">${I.whatsapp} Share this list</button>
       <button class="menu-item" data-act="duplicate" data-id="${id}">${I.duplicate} Duplicate</button>
       <button class="menu-item" data-act="archive" data-id="${id}">${I.box} Archive</button>
       <div class="menu-sep"></div>
@@ -2706,26 +2924,28 @@ function setColor(id, hex) {
 }
 
 /* ---- collaborative sharing sheets ---- */
-/* The invite that goes out on WhatsApp.
+/* The ONE invite text, used by every share button.
 
-   The CODE leads, because it is the only route that needs no website at all:
-   whoever has QuickList installed opens it, taps Join, types the code, and is
-   in. Under it sits quicklist://join?code=… — tapping that jumps straight into
-   the installed app (the scheme is registered in android.yml), still with no
-   site in between. The web link comes LAST and only as the fallback for people
-   who don't have the app yet, since a link to nothing is worse than no link. */
+   A single https link does all the work: it is registered as a verified
+   Android App Link (intent-filter in android.yml + assetlinks.json at the
+   domain root), so on a phone with QuickList installed the tap opens the APP
+   directly — no browser, no web page in between. Without the app the same
+   link opens the web version, which joins the list and offers the Play Store.
+   The code line is the universal fallback (works after a store install, on a
+   borrowed phone, read out loud): Open QuickList → Join → type it.
+   quicklist://join?code=… stays registered for QR codes, but has no place in
+   the message — chat apps don't make custom schemes tappable. */
 function shareMessage(l) {
   const title = stripFmt(l.title).trim() || tr('My list');
+  const done = l.items.filter(i => i.done).length;
   return [
-    tr('Join my list “{title}” on QuickList', { title }),
+    `${colorDot(l.color)} ${title} — QuickList`,
+    `🛒 ${tr('{n} items', { n: l.items.length })}${done ? ` · ✅ ${done}/${l.items.length}` : ''}`,
     '',
-    `🔑 ${tr('Code')}: ${l.code}`,
-    tr('Open QuickList → Join → enter the code.'),
+    `👉 ${tr('Tap to open the list and edit it with me:')}`,
+    `${APP_URL}?join=${l.code}`,
     '',
-    `📲 ${tr('Have the app? Tap to open it:')}`,
-    joinDeepLink(l.code),
-    '',
-    `🌐 ${tr('No app yet?')} ${APP_URL}?join=${l.code}`,
+    `🔑 ${tr('Or in QuickList: Join → code')} ${l.code}`,
   ].join('\n');
 }
 /* Deep link into the installed app. Kept in one place so the scheme can never
@@ -2733,19 +2953,41 @@ function shareMessage(l) {
 const joinDeepLink = code => `quicklist://join?code=${encodeURIComponent(code)}`;
 function openShareSheet(l) {
   if (typeof l === 'string') l = getList(l); if (!l) return;
+  // Only the person who created the share may change what others can do with
+  // it — everyone else sees the current setting as plain text.
+  const owner = !l.ownerId || l.ownerId === authUid();
+  const viewOnly = l.perms === 'view';
+  const others = Math.max(0, (l.members || []).length - 1);
   openSheet(`
     <h2 class="sheet-title">Share &amp; collaborate</h2>
-    <p class="sheet-sub">Anyone with this code can open and edit this list — no account needed. Changes sync live for everyone.</p>
+    <p class="sheet-sub">Anyone with this code can open this list — no account needed. Changes sync live for everyone.</p>
     <div class="share-code" id="share-code">${esc(l.code || '')}</div>
     <div class="sheet-actions">
-      <button class="btn btn-soft" data-act="copycode" data-id="${l.id}">${I.copy} Copy code</button>
-      <button class="btn btn-c" style="--c:#21A971;--on:#fff" data-act="sharecode" data-id="${l.id}">${I.whatsapp} Share</button>
+      <button class="btn btn-soft" data-act="copycode" data-id="${l.id}">${I.copy} ${esc(tr('Copy code'))}</button>
+      <button class="btn btn-c" style="--c:#21A971;--on:#fff" data-act="sharecode" data-id="${l.id}">${I.whatsapp} ${esc(tr('Share'))}</button>
     </div>
+    <p class="field-label">${esc(tr('Who can change it'))}</p>
+    ${owner ? `<div class="seg">
+      <button class="seg-btn ${viewOnly ? '' : 'on'}" data-perms="edit" data-id="${l.id}">${esc(tr('Everyone can edit'))}</button>
+      <button class="seg-btn ${viewOnly ? 'on' : ''}" data-perms="view" data-id="${l.id}">${esc(tr('View only'))}</button>
+    </div>` : `<p class="sheet-sub">${esc(viewOnly ? tr('The owner made this list view-only.') : tr('Everyone with the code can edit this list.'))}</p>`}
     <div class="menu-list">
-      <button class="menu-item danger" data-act="stopshare" data-id="${l.id}">${I.trash} Stop sharing this copy</button>
+      <div class="menu-item" style="pointer-events:none">${I.users} ${esc(tr('In this list'))} <span class="mi-note">${esc(others ? tr('you + {n}', { n: others }) : tr('just you'))}</span></div>
+      <button class="menu-item danger" data-act="stopshare" data-id="${l.id}">${I.trash} ${esc(tr('Stop sharing this copy'))}</button>
     </div>
-    <p class="auth-foot">${I.shield}<span>The code is like a key — only share it with people you want editing the list.</span></p>
+    <p class="auth-foot">${I.shield}<span>${esc(tr('The code is like a key — only share it with people you want in this list.'))}</span></p>
   `);
+}
+/* Owner flips the collaboration permission. Pushed immediately (not debounced)
+   so a revoked editing right takes effect on the other devices at once. */
+function setPerms(id, perms) {
+  const l = getList(id); if (!l || !l.shared) return;
+  if (l.ownerId && l.ownerId !== authUid()) { toast(tr('Only the owner can change this')); return; }
+  const next = perms === 'view' ? 'view' : 'edit';
+  if (l.perms === next) return;
+  l.perms = next; touch(l); save(); pushSharedNow(l);
+  buzz(8); openShareSheet(l); rerender();
+  toast(next === 'view' ? tr('Now view-only for everyone else') : tr('Everyone with the code can edit'));
 }
 function openJoinSheet() {
   openSheet(`
@@ -2784,7 +3026,15 @@ async function joinByCodeFlow(code) {
     const l = await joinByCode(code);
     showDetail(l.id);
     toast(tr('Joined the list'));
+    maybeSuggestApp();
   } catch (e) { toast(shareErrMsg(e)); }
+}
+/* An invite should end inside the installed app whenever possible: after a
+   successful WEB join on an Android phone, offer the Play Store once. The
+   join already happened — this is a doorway, never a wall. */
+function maybeSuggestApp() {
+  if (IS_NATIVE || !/Android/i.test(navigator.userAgent || '')) return;
+  setTimeout(() => toast(tr('QuickList is also on Google Play'), tr('Get the app'), () => window.open(PLAY_URL, '_blank', 'noopener')), 1600);
 }
 
 async function handleJoinLink() {
@@ -2813,11 +3063,7 @@ async function handleJoinSubmit(form) {
 }
 async function shareCodeOut(id) {
   const l = getList(id); if (!l || !l.code) return;
-  const msg = shareMessage(l);
-  try {
-    if (navigator.share) { await navigator.share({ text: msg }); return; }
-  } catch (e) { return; /* user cancelled native share */ }
-  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+  await shareOut(shareMessage(l));
 }
 async function copyCode(id) {
   const l = getList(id); if (!l || !l.code) return;
@@ -2903,8 +3149,10 @@ function toast(msg, actionLabel, fn) {
 
 /* ====================== Event wiring ====================== */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-open],[data-menu],[data-new],[data-act],[data-color],[data-check],[data-qty],[data-del],[data-sort],[data-filter],[data-clear-filters],[data-toast-action],[data-auth],[data-set-theme],[data-achv-tab],[data-open-archived],[data-open-trash],[data-due-q],[data-due-rem],[data-due-remove],[data-pend-clear],[data-set-lang],[data-price],[data-price-remove],[data-budget-remove],[data-budget-open],[data-tour]');
+  const t = e.target.closest('[data-open],[data-menu],[data-new],[data-act],[data-color],[data-check],[data-qty],[data-del],[data-sort],[data-filter],[data-clear-filters],[data-toast-action],[data-auth],[data-set-theme],[data-achv-tab],[data-open-archived],[data-open-trash],[data-due-q],[data-due-rem],[data-due-remove],[data-pend-clear],[data-set-lang],[data-price],[data-price-remove],[data-budget-remove],[data-budget-open],[data-tour],[data-perms]');
   if (!t) return;
+
+  if (t.hasAttribute('data-perms')) return setPerms(t.dataset.id, t.dataset.perms);
 
   if (t.dataset.setTheme) { setTheme(t.dataset.setTheme); buzz(8); return openSettingsSheet(); }
   if (t.dataset.achvTab) { buzz(6); return setAchvTab(t.dataset.achvTab); }
@@ -2973,7 +3221,7 @@ document.addEventListener('click', e => {
     else if (act === 'tidy') { closeSheet(); toggleTidy(id); }
     else if (act === 'color') { closeSheet(); setTimeout(() => openColorSheet(id), 280); }
     else if (act === 'copy') { closeSheet(); copyList(id); }
-    else if (act === 'whatsapp') { closeSheet(); shareWhatsApp(id); }
+    else if (act === 'whatsapp') { closeSheet(); shareInvite(id); }
     else if (act === 'duplicate') { duplicateList(id); }
     else if (act === 'cleardone') { closeSheet(); clearDone(id); }
     else if (act === 'archive') { closeSheet(); setTimeout(() => archiveList(id), 60); }
@@ -3012,11 +3260,11 @@ document.addEventListener('submit', e => {
 });
 $('#detail-back').addEventListener('click', () => { try { document.activeElement && document.activeElement.blur(); } catch (e) { } navBack(); });
 $('#detail-copy').addEventListener('click', () => copyList(view.id));
-$('#detail-whatsapp').addEventListener('click', () => shareWhatsApp(view.id));
+$('#detail-whatsapp').addEventListener('click', () => shareInvite(view.id));
 $('#detail-menu').addEventListener('click', () => openDetailMenu(view.id));
 $('#detail-meta').addEventListener('click', () => openColorSheet(view.id));
 
-$('#detail-title').addEventListener('input', () => { const l = getList(view.id); if (l) { l.title = cleanText($('#detail-title').value, MAX.title); touch(l); save(); } });
+$('#detail-title').addEventListener('input', () => { const l = getList(view.id); if (l && canEdit(l)) { l.title = cleanText($('#detail-title').value, MAX.title); touch(l); save(); } });
 
 $('#home-search').addEventListener('input', e => { homeQuery = e.target.value; renderHome(); });
 $('#search-clear').addEventListener('click', () => { homeQuery = ''; $('#home-search').value = ''; renderHome(); $('#home-search').focus(); });
@@ -3389,6 +3637,7 @@ function openBudgetSheet(id) {
 }
 function saveBudget(form) {
   const l = getList(form.dataset.id); if (!l) return closeSheet();
+  if (!guardEdit(l)) return closeSheet();
   const amount = normPrice(parseFloat(String($('#budget-amount').value).replace(',', '.')));
   const ccy = normCcy(($('#budget-ccy') || {}).value);
   l.budget = amount; l.currency = ccy || l.currency;
@@ -3775,7 +4024,23 @@ function init() {
           let code = m[1] || '';
           if (!code) { try { code = new URL(url).searchParams.get('code') || ''; } catch (e) { } }
           joinByCodeFlow(cleanCode(code));
+          return;
         }
+        // Verified Android App Link: the SAME https invite URL that would open
+        // the website lands here instead when the app is installed (intent
+        // filter in android.yml + assetlinks.json at the domain root). This is
+        // what keeps the whole invite flow inside the app.
+        try {
+          const u = new URL(url);
+          // Only our own host: the intent filter already limits what Android
+          // routes here, but the app should never act on a link just because
+          // it happens to carry a ?join= parameter.
+          if (/^https?:$/.test(u.protocol) && u.host === new URL(APP_URL).host) {
+            const code = cleanCode(u.searchParams.get('join'));
+            if (code) joinByCodeFlow(code);
+            else if (u.searchParams.get('new')) { const l = createList(); showDetail(l.id); }
+          }
+        } catch (e) { }
       };
       CApp.addListener('appUrlOpen', d => handleAppUrl(d && d.url));
       if (typeof CApp.getLaunchUrl === 'function') {
@@ -3784,6 +4049,12 @@ function init() {
     }
   } catch (e) { }
   scheduleRemindersSoon();       // arm notifications for any due items (native or web fallback)
+
+  // The push debounce must never outlive the page: flush pending cloud writes
+  // the moment the app is backgrounded or closed, or a change made just before
+  // switching apps (typically a delete) would never leave this device.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPushes(); });
+  window.addEventListener('pagehide', () => { flushPushes(); });
 
   // Register the SW only on the web (PWA offline). In the native APK (Capacitor)
   // the assets are already bundled locally, so we SKIP the SW — this prevents any

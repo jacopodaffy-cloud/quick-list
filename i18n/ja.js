@@ -312,5 +312,40 @@ I18N.register('ja', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "聞いています…終わったらマイクをタップ",
-  "{n} items": "{n} 件"
+  "{n} items": "{n} 件",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'タップしてリストを開き、一緒に編集しよう：',
+  'Or in QuickList: Join → code': 'または QuickList で：参加 → コードを入力',
+  'QuickList is also on Google Play': 'QuickList は Google Play にもあります',
+  'Get the app': 'アプリを入手',
+  'Let QuickList hear you': 'QuickList に声を届けよう',
+  'Voice input needs the microphone, and right now it’s blocked.': '音声入力にはマイクが必要ですが、現在ブロックされています。',
+  'Open your phone’s Settings': 'スマホの設定を開く',
+  'Apps → QuickList → Permissions': 'アプリ → QuickList → 権限',
+  'Allow the Microphone, then come back': 'マイクを許可して戻ってくる',
+  'Tap the lock icon next to the address': 'アドレス横の鍵アイコンをタップ',
+  'Site settings → Microphone': 'サイトの設定 → マイク',
+  'Choose Allow, then reload the page': '「許可」を選んでページを再読み込み',
+  'Your speech is used only to write the items — QuickList never stores audio.': '音声は項目を書き取るためだけに使われます — QuickList が音声を保存することはありません。',
+  'Share this list': 'このリストを共有',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'このリストは閲覧のみです — 編集権限は所有者に依頼してください',
+  'view-only': '閲覧のみ',
+  'Who can change it': '変更できる人',
+  'Everyone can edit': '全員が編集できる',
+  'View only': '閲覧のみ',
+  'The owner made this list view-only.': '所有者がこのリストを閲覧のみにしました。',
+  'Everyone with the code can edit this list.': 'コードを知っている人は誰でも編集できます。',
+  'In this list': 'このリストのメンバー',
+  'you + {n}': 'あなた + {n}',
+  'just you': 'あなただけ',
+  'Stop sharing this copy': 'このコピーの共有をやめる',
+  'The code is like a key — only share it with people you want in this list.': 'コードは鍵です — このリストに入ってほしい人にだけ渡してください。',
+  'Only the owner can change this': 'これを変更できるのは所有者だけです',
+  'Now view-only for everyone else': '他の人には閲覧のみになりました',
+  'Everyone with the code can edit': 'コードを知っている人は編集できます',
+  'Copy code': 'コードをコピー',
+  'Share': '共有',
 });

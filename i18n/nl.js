@@ -310,5 +310,40 @@ I18N.register('nl', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "Luisteren… tik op de microfoon als je klaar bent",
-  "{n} items": "{n} items"
+  "{n} items": "{n} items",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'Tik om de lijst te openen en samen te bewerken:',
+  'Or in QuickList: Join → code': 'Of in QuickList: Deelnemen → code',
+  'QuickList is also on Google Play': 'QuickList staat ook op Google Play',
+  'Get the app': 'Haal de app',
+  'Let QuickList hear you': 'Laat QuickList je horen',
+  'Voice input needs the microphone, and right now it’s blocked.': 'Spraakinvoer heeft de microfoon nodig, en die is nu geblokkeerd.',
+  'Open your phone’s Settings': 'Open de Instellingen van je telefoon',
+  'Apps → QuickList → Permissions': 'Apps → QuickList → Machtigingen',
+  'Allow the Microphone, then come back': 'Sta de Microfoon toe en kom terug',
+  'Tap the lock icon next to the address': 'Tik op het slotje naast het adres',
+  'Site settings → Microphone': 'Site-instellingen → Microfoon',
+  'Choose Allow, then reload the page': 'Kies Toestaan en herlaad de pagina',
+  'Your speech is used only to write the items — QuickList never stores audio.': 'Je stem wordt alleen gebruikt om items te schrijven — QuickList bewaart nooit audio.',
+  'Share this list': 'Deze lijst delen',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'Deze lijst is alleen-lezen — vraag de eigenaar om bewerkrechten',
+  'view-only': 'alleen-lezen',
+  'Who can change it': 'Wie mag hem wijzigen',
+  'Everyone can edit': 'Iedereen mag bewerken',
+  'View only': 'Alleen bekijken',
+  'The owner made this list view-only.': 'De eigenaar heeft deze lijst alleen-lezen gemaakt.',
+  'Everyone with the code can edit this list.': 'Iedereen met de code mag deze lijst bewerken.',
+  'In this list': 'In deze lijst',
+  'you + {n}': 'jij + {n}',
+  'just you': 'alleen jij',
+  'Stop sharing this copy': 'Deze kopie niet meer delen',
+  'The code is like a key — only share it with people you want in this list.': 'De code is als een sleutel — deel hem alleen met wie je in deze lijst wilt.',
+  'Only the owner can change this': 'Alleen de eigenaar kan dit wijzigen',
+  'Now view-only for everyone else': 'Nu alleen-lezen voor de anderen',
+  'Everyone with the code can edit': 'Iedereen met de code mag bewerken',
+  'Copy code': 'Code kopiëren',
+  'Share': 'Delen',
 });

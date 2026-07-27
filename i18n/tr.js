@@ -312,5 +312,40 @@ I18N.register('tr', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "Dinliyorum… bitince mikrofona dokun",
-  "{n} items": "{n} öğe"
+  "{n} items": "{n} öğe",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'Listeyi açıp benimle düzenlemek için dokun:',
+  'Or in QuickList: Join → code': 'Ya da QuickList’te: Katıl → kod',
+  'QuickList is also on Google Play': 'QuickList Google Play’de de var',
+  'Get the app': 'Uygulamayı indir',
+  'Let QuickList hear you': 'QuickList seni duysun',
+  'Voice input needs the microphone, and right now it’s blocked.': 'Sesle giriş için mikrofon gerekli ama şu anda engelli.',
+  'Open your phone’s Settings': 'Telefonun Ayarlarını aç',
+  'Apps → QuickList → Permissions': 'Uygulamalar → QuickList → İzinler',
+  'Allow the Microphone, then come back': 'Mikrofona izin ver, sonra geri dön',
+  'Tap the lock icon next to the address': 'Adresin yanındaki kilide dokun',
+  'Site settings → Microphone': 'Site ayarları → Mikrofon',
+  'Choose Allow, then reload the page': '«Izin ver»ı seç ve sayfayı yenile',
+  'Your speech is used only to write the items — QuickList never stores audio.': 'Sesin yalnızca öğeleri yazmak için kullanılır — QuickList sesi asla saklamaz.',
+  'Share this list': 'Bu listeyi paylaş',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'Bu liste salt okunur — düzenleme izni için sahibine sor',
+  'view-only': 'salt okunur',
+  'Who can change it': 'Kim değiştirebilir',
+  'Everyone can edit': 'Herkes düzenleyebilir',
+  'View only': 'Sadece görüntüleme',
+  'The owner made this list view-only.': 'Sahibi bu listeyi salt okunur yaptı.',
+  'Everyone with the code can edit this list.': 'Kodu olan herkes bu listeyi düzenleyebilir.',
+  'In this list': 'Bu listede',
+  'you + {n}': 'sen + {n}',
+  'just you': 'sadece sen',
+  'Stop sharing this copy': 'Bu kopyayı paylaşmayı bırak',
+  'The code is like a key — only share it with people you want in this list.': 'Kod bir anahtar gibi — sadece bu listede olmasını istediğin kişilerle paylaş.',
+  'Only the owner can change this': 'Bunu sadece sahibi değiştirebilir',
+  'Now view-only for everyone else': 'Artık diğerleri için salt okunur',
+  'Everyone with the code can edit': 'Kodu olan herkes düzenleyebilir',
+  'Copy code': 'Kodu kopyala',
+  'Share': 'Paylaş',
 });

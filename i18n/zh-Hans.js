@@ -310,5 +310,40 @@ I18N.register('zh-Hans', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "正在聆听…说完后点击麦克风",
-  "{n} items": "{n} 项"
+  "{n} items": "{n} 项",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': '点按打开清单，和我一起编辑：',
+  'Or in QuickList: Join → code': '或在 QuickList 中：加入 → 输入代码',
+  'QuickList is also on Google Play': 'QuickList 也在 Google Play 上架',
+  'Get the app': '获取应用',
+  'Let QuickList hear you': '让 QuickList 听到你',
+  'Voice input needs the microphone, and right now it’s blocked.': '语音输入需要麦克风，但它目前被禁用了。',
+  'Open your phone’s Settings': '打开手机的设置',
+  'Apps → QuickList → Permissions': '应用 → QuickList → 权限',
+  'Allow the Microphone, then come back': '允许麦克风，然后回来',
+  'Tap the lock icon next to the address': '点按地址旁的锁形图标',
+  'Site settings → Microphone': '网站设置 → 麦克风',
+  'Choose Allow, then reload the page': '选择“允许”，然后重新加载页面',
+  'Your speech is used only to write the items — QuickList never stores audio.': '你的语音只用于写下清单项 — QuickList 绝不保存音频。',
+  'Share this list': '分享此清单',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': '此清单为只读 — 请向所有者申请编辑权限',
+  'view-only': '只读',
+  'Who can change it': '谁可以修改',
+  'Everyone can edit': '所有人可编辑',
+  'View only': '仅查看',
+  'The owner made this list view-only.': '所有者已将此清单设为只读。',
+  'Everyone with the code can edit this list.': '拥有代码的人都可以编辑此清单。',
+  'In this list': '在此清单中',
+  'you + {n}': '你 + {n}',
+  'just you': '只有你',
+  'Stop sharing this copy': '停止共享此副本',
+  'The code is like a key — only share it with people you want in this list.': '代码就像钥匙 — 只分享给你希望加入的人。',
+  'Only the owner can change this': '只有所有者可以更改',
+  'Now view-only for everyone else': '现在对其他人为只读',
+  'Everyone with the code can edit': '拥有代码的人都可编辑',
+  'Copy code': '复制代码',
+  'Share': '分享',
 });

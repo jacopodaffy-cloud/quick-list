@@ -312,5 +312,40 @@ I18N.register('ru', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "Слушаю… нажмите на микрофон, когда закончите",
-  "{n} items": "{n} пунктов"
+  "{n} items": "{n} пунктов",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'Нажми, чтобы открыть список и редактировать его со мной:',
+  'Or in QuickList: Join → code': 'Или в QuickList: Присоединиться → код',
+  'QuickList is also on Google Play': 'QuickList есть и в Google Play',
+  'Get the app': 'Скачать приложение',
+  'Let QuickList hear you': 'Разреши QuickList тебя слышать',
+  'Voice input needs the microphone, and right now it’s blocked.': 'Голосовому вводу нужен микрофон, а он сейчас заблокирован.',
+  'Open your phone’s Settings': 'Открой Настройки телефона',
+  'Apps → QuickList → Permissions': 'Приложения → QuickList → Разрешения',
+  'Allow the Microphone, then come back': 'Разреши Микрофон и вернись сюда',
+  'Tap the lock icon next to the address': 'Нажми на замок рядом с адресом',
+  'Site settings → Microphone': 'Настройки сайта → Микрофон',
+  'Choose Allow, then reload the page': 'Выбери «Разрешить» и перезагрузи страницу',
+  'Your speech is used only to write the items — QuickList never stores audio.': 'Твоя речь используется только для записи пунктов — QuickList никогда не хранит аудио.',
+  'Share this list': 'Поделиться этим списком',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'Этот список только для чтения — попроси права у владельца',
+  'view-only': 'только чтение',
+  'Who can change it': 'Кто может менять',
+  'Everyone can edit': 'Все могут редактировать',
+  'View only': 'Только просмотр',
+  'The owner made this list view-only.': 'Владелец сделал этот список только для чтения.',
+  'Everyone with the code can edit this list.': 'Любой, у кого есть код, может редактировать этот список.',
+  'In this list': 'В этом списке',
+  'you + {n}': 'ты + {n}',
+  'just you': 'только ты',
+  'Stop sharing this copy': 'Прекратить делиться этой копией',
+  'The code is like a key — only share it with people you want in this list.': 'Код — это ключ: давай его только тем, кого хочешь видеть в списке.',
+  'Only the owner can change this': 'Это может изменить только владелец',
+  'Now view-only for everyone else': 'Теперь только для чтения для остальных',
+  'Everyone with the code can edit': 'Любой с кодом может редактировать',
+  'Copy code': 'Копировать код',
+  'Share': 'Поделиться',
 });

@@ -312,5 +312,40 @@ I18N.register('fr', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "À l’écoute… touche le micro quand tu as fini",
-  "{n} items": "{n} éléments"
+  "{n} items": "{n} éléments",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'Touche pour ouvrir la liste et la modifier avec moi :',
+  'Or in QuickList: Join → code': 'Ou dans QuickList : Rejoindre → code',
+  'QuickList is also on Google Play': 'QuickList est aussi sur Google Play',
+  'Get the app': 'Télécharger l’app',
+  'Let QuickList hear you': 'Laisse QuickList t’entendre',
+  'Voice input needs the microphone, and right now it’s blocked.': 'La dictée a besoin du micro, et il est bloqué pour le moment.',
+  'Open your phone’s Settings': 'Ouvre les Réglages du téléphone',
+  'Apps → QuickList → Permissions': 'Applications → QuickList → Autorisations',
+  'Allow the Microphone, then come back': 'Autorise le Micro, puis reviens ici',
+  'Tap the lock icon next to the address': 'Touche le cadenas à côté de l’adresse',
+  'Site settings → Microphone': 'Paramètres du site → Micro',
+  'Choose Allow, then reload the page': 'Choisis Autoriser puis recharge la page',
+  'Your speech is used only to write the items — QuickList never stores audio.': 'Ta voix sert uniquement à écrire les éléments — QuickList n’enregistre jamais l’audio.',
+  'Share this list': 'Partager cette liste',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'Cette liste est en lecture seule — demande les droits au propriétaire',
+  'view-only': 'lecture seule',
+  'Who can change it': 'Qui peut la modifier',
+  'Everyone can edit': 'Tout le monde peut modifier',
+  'View only': 'Lecture seule',
+  'The owner made this list view-only.': 'Le propriétaire l’a mise en lecture seule.',
+  'Everyone with the code can edit this list.': 'Toute personne ayant le code peut modifier cette liste.',
+  'In this list': 'Dans cette liste',
+  'you + {n}': 'toi + {n}',
+  'just you': 'toi seul',
+  'Stop sharing this copy': 'Arrêter de partager cette copie',
+  'The code is like a key — only share it with people you want in this list.': 'Le code est une clé — ne le partage qu’avec les personnes que tu veux dans cette liste.',
+  'Only the owner can change this': 'Seul le propriétaire peut changer ça',
+  'Now view-only for everyone else': 'Désormais en lecture seule pour les autres',
+  'Everyone with the code can edit': 'Toute personne ayant le code peut modifier',
+  'Copy code': 'Copier le code',
+  'Share': 'Partager',
 });

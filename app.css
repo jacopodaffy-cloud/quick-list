@@ -666,6 +666,25 @@ body:not(.fmt-on) .fmt-colors { display: none; }   /* never without its toolbar 
 .add-send[disabled] { opacity: .4; pointer-events: none; }
 
 .voice-hint { text-align: center; font-size: 12.5px; font-weight: 600; color: var(--deep); padding: 0 0 8px; height: 20px; }
+.voice-hint.live { animation: hint-breathe 1.6s ease-in-out infinite; }
+@keyframes hint-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+
+/* ---- view-only shared list: every editing affordance steps aside ---- */
+body.view-readonly .addbar-wrap,
+body.view-readonly .item .handle,
+body.view-readonly .item-del { display: none; }
+body.view-readonly .check { pointer-events: none; opacity: .55; }
+body.view-readonly #detail-title { opacity: .85; }
+
+/* "Microphone blocked" help sheet: numbered way-out steps */
+.mic-steps { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; }
+.mic-step { display: flex; align-items: center; gap: 13px; padding: 11px 4px; font-size: 14.5px; font-weight: 500; }
+.mic-step b {
+  width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--c, #5A63E0) 14%, transparent);
+  color: var(--c, #5A63E0); font-size: 13px; font-weight: 800;
+}
 
 /* ============================================================ item metadata pickers */
 /* priority cells — a row of labelled flags the flag button toggles open */

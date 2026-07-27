@@ -67,6 +67,31 @@ Not a vulnerability. Mitigate abuse (people using your key elsewhere) by enablin
 - **CSP** — restricts scripts/connections to self + Google's Firebase/Fonts origins; `object-src 'none'`, `base-uri 'none'`. Blocks injected scripts and exfiltration.
 - **Secrets hygiene** — `.gitignore` blocks keystores, `.env*`, private keys, service accounts; `.env.example` documents that any future backend secrets go in env vars, never the repo.
 
+## 3b. Collaboration model (v67)
+
+A shared list is a document at `shared/{code}`, reachable by anyone who knows the
+random 8-character code — the code *is* the key, like a share link. On top of the
+content it now carries an ownership and permission model, enforced **server-side**
+by `firestore.rules`, not just in the UI:
+
+| Field | Meaning | Rule enforcement |
+|---|---|---|
+| `ownerId` | uid that created the share | **Immutable** once set — nobody can take a list over by rewriting it. Only the owner may `delete` the share. |
+| `members[]` | roster of everyone who joined (≤50) | Type/size validated; a joiner adds only itself. |
+| `perms` | `edit` (default) or `view` | When `view`, **only the owner may write**. Non-owner writes are rejected with `permission-denied`. |
+| `listId` | originating list id | Makes the document self-describing. |
+| `createdAt` / `updatedAt` | timestamps | Type-validated numbers. |
+
+Every field is **optional in the rules** so clients still running the previous
+build keep syncing — their writes simply carry no metadata and are validated
+exactly as before. The client mirrors the same check in `canEdit()`/`guardEdit()`
+so a view-only list is never edited locally and then silently rejected.
+
+**Deletion is a tombstone, not an absence.** `cloudPush()` publishes inside a
+Firestore **transaction** that merges against the live document instead of
+overwriting it, so a device that has not yet seen a delete can no longer
+republish the list (see §5 for the remaining exposure).
+
 ## 4. Actions you should take (in order)
 
 1. `firebase deploy --only firestore:rules` — **the most important one.** Then verify in console there are no leftover test-mode rules.
@@ -81,6 +106,8 @@ Not a vulnerability. Mitigate abuse (people using your key elsewhere) by enablin
 - **List content is not end-to-end encrypted.** It's protected in transit (HTTPS) and at rest by Firestore rules, but Google — and you, as admin — can read stored lists. True zero-knowledge would require client-side encryption (a larger project); flagged, not implemented.
 - **localStorage is readable by anyone with the unlocked device** (and would be readable by any XSS). XSS is mitigated by escaping + CSP; device-local exposure is inherent to a local-first app.
 - **The admin account can read all users' data by design.** That power is concentrated in one Google account — protect it (action #5).
-- **Firestore rules don't yet validate document shape** (field types/sizes server-side). The client sanitises on read, but a determined authenticated user could write odd data to *their own* doc. Optional hardening: add field validation to the rules.
+- **Firestore rules don't yet validate document shape** (field types/sizes server-side). The client sanitises on read, but a determined authenticated user could write odd data to *their own* doc. Optional hardening: add field validation to the rules. *(Done for `shared/{code}` and `leaderboard/{uid}`; `users/{uid}` is still unvalidated — it is only reachable by its own owner.)*
+- **A pre-v67 client can still erase deletion markers.** `users/{uid}` is one document, and older builds publish it with a blind `setDoc`. Until every device the account uses is on v67+, an out-of-date device can overwrite the tombstones a v67 device wrote. v67 devices merge transactionally and cannot do this to each other. Fully closing it would mean moving tombstones into a subcollection (`users/{uid}/tombstones/{listId}`), which a parent-document write cannot touch.
+- **Anyone with the code can join a shared list**, by design — that is what makes "no account needed" work. `perms: 'view'` limits what they can *change*, not what they can *see*. Someone who should no longer have access is removed by **Stop sharing** and re-sharing with a new code.
 
 This file is the living record — re-run the scan and review after any change that touches auth, hosting, or data.

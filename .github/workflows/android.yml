@@ -264,16 +264,31 @@ jobs:
                       <data android:scheme="quicklist" />
                   </intent-filter>
           '''
+          # Verified Android App Link: the https invite URL in a WhatsApp/SMS
+          # message opens the INSTALLED APP directly (no browser, no web page)
+          # once Android verifies /.well-known/assetlinks.json on this host —
+          # that file lives in the jacopodaffy-cloud.github.io Pages repo and
+          # must list this app's signing-cert SHA-256. Kept as a SEPARATE
+          # filter: mixing a custom scheme into an autoVerify filter makes the
+          # verifier reject the whole filter.
+          applink = '''            <intent-filter android:autoVerify="true">
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="https" android:host="jacopodaffy-cloud.github.io" android:pathPrefix="/quick-list" />
+                  </intent-filter>
+          '''
           marker = '<activity'
           i = s.find('android:name=".MainActivity"')
           if i != -1:
               j = s.find('</activity>', i)
               if j != -1 and 'android:scheme="quicklist"' not in s:
-                  s = s[:j] + deep + '        ' + s[j:]
+                  s = s[:j] + deep + applink + '        ' + s[j:]
           open(p, 'w').write(s)
           PY
           echo "=== widget receiver ===" ; grep -B1 -A5 QuickListWidget "$M"
           echo "=== quicklist:// deep link ===" ; grep -A4 'scheme="quicklist"' "$M" || echo "MISSING quicklist scheme"
+          echo "=== https App Link ===" ; grep -A4 'autoVerify="true"' "$M" || echo "MISSING https app link"
 
       - name: Strip ad/legacy permissions from the merged manifest
         run: |
@@ -307,7 +322,7 @@ jobs:
       - name: Override variables.gradle and version code
         run: |
           cp variables.gradle android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 66/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 67/g' android/app/build.gradle
           echo "=== variables.gradle ==="
           cat android/variables.gradle
           echo "=== versionCode ==="

@@ -310,5 +310,40 @@ I18N.register('ar', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "أستمع… اضغط على الميكروفون عند الانتهاء",
-  "{n} items": "{n} عنصرًا"
+  "{n} items": "{n} عنصرًا",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'اضغط لفتح القائمة وتعديلها معي:',
+  'Or in QuickList: Join → code': 'أو في QuickList: انضمام → الرمز',
+  'QuickList is also on Google Play': 'QuickList متوفر أيضًا على Google Play',
+  'Get the app': 'حمّل التطبيق',
+  'Let QuickList hear you': 'دَع QuickList يسمعك',
+  'Voice input needs the microphone, and right now it’s blocked.': 'الإدخال الصوتي يحتاج إلى الميكروفون، وهو محظور حاليًا.',
+  'Open your phone’s Settings': 'افتح إعدادات هاتفك',
+  'Apps → QuickList → Permissions': 'التطبيقات → QuickList → الأذونات',
+  'Allow the Microphone, then come back': 'اسمح بالميكروفون ثم عُد إلى هنا',
+  'Tap the lock icon next to the address': 'اضغط على رمز القفل بجانب العنوان',
+  'Site settings → Microphone': 'إعدادات الموقع → الميكروفون',
+  'Choose Allow, then reload the page': 'اختر «السماح» ثم أعد تحميل الصفحة',
+  'Your speech is used only to write the items — QuickList never stores audio.': 'صوتك يُستخدم فقط لكتابة العناصر — QuickList لا يحفظ الصوت أبدًا.',
+  'Share this list': 'شارك هذه القائمة',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'هذه القائمة للقراءة فقط — اطلب صلاحية التعديل من المالك',
+  'view-only': 'للقراءة فقط',
+  'Who can change it': 'من يمكنه التعديل',
+  'Everyone can edit': 'الجميع يمكنه التعديل',
+  'View only': 'عرض فقط',
+  'The owner made this list view-only.': 'جعل المالك هذه القائمة للقراءة فقط.',
+  'Everyone with the code can edit this list.': 'كل من لديه الرمز يمكنه تعديل هذه القائمة.',
+  'In this list': 'في هذه القائمة',
+  'you + {n}': 'أنت + {n}',
+  'just you': 'أنت فقط',
+  'Stop sharing this copy': 'إيقاف مشاركة هذه النسخة',
+  'The code is like a key — only share it with people you want in this list.': 'الرمز مثل المفتاح — شاركه فقط مع من تريدهم في هذه القائمة.',
+  'Only the owner can change this': 'المالك وحده يمكنه تغيير ذلك',
+  'Now view-only for everyone else': 'أصبحت للقراءة فقط للآخرين',
+  'Everyone with the code can edit': 'كل من لديه الرمز يمكنه التعديل',
+  'Copy code': 'نسخ الرمز',
+  'Share': 'مشاركة',
 });

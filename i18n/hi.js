@@ -310,5 +310,40 @@ I18N.register('hi', {
 
   /* ---- continuous dictation ---- */
   "Listening… tap the mic when you’re done": "सुन रहे हैं… हो जाने पर माइक पर टैप करें",
-  "{n} items": "{n} आइटम"
+  "{n} items": "{n} आइटम",
+
+  /* ---- sharing invite & microphone help (v67) ---- */
+  'Tap to open the list and edit it with me:': 'सूची खोलने और मेरे साथ संपादित करने के लिए टैप करें:',
+  'Or in QuickList: Join → code': 'या QuickList में: शामिल हों → कोड',
+  'QuickList is also on Google Play': 'QuickList Google Play पर भी है',
+  'Get the app': 'ऐप पाएँ',
+  'Let QuickList hear you': 'QuickList को अपनी आवाज़ सुनने दें',
+  'Voice input needs the microphone, and right now it’s blocked.': 'वॉइस इनपुट को माइक्रोफ़ोन चाहिए, और वह अभी ब्लॉक है।',
+  'Open your phone’s Settings': 'फ़ोन की सेटिंग्स खोलें',
+  'Apps → QuickList → Permissions': 'ऐप्स → QuickList → अनुमतियाँ',
+  'Allow the Microphone, then come back': 'माइक्रोफ़ोन की अनुमति दें, फिर वापस आएँ',
+  'Tap the lock icon next to the address': 'पते के बगल में लॉक आइकन टैप करें',
+  'Site settings → Microphone': 'साइट सेटिंग्स → माइक्रोफ़ोन',
+  'Choose Allow, then reload the page': '"अनुमति दें" चुनें और पेज फिर से लोड करें',
+  'Your speech is used only to write the items — QuickList never stores audio.': 'आपकी आवाज़ सिर्फ़ आइटम लिखने के लिए इस्तेमाल होती है — QuickList कभी ऑडियो सेव नहीं करता।',
+  'Share this list': 'यह सूची साझा करें',
+
+  /* ---- collaboration permissions (v67) ---- */
+  'This list is view-only — ask the owner for editing rights': 'यह सूची केवल-पढ़ने के लिए है — संपादन अनुमति मालिक से मांगें',
+  'view-only': 'केवल-पढ़ने योग्य',
+  'Who can change it': 'इसे कौन बदल सकता है',
+  'Everyone can edit': 'सभी संपादित कर सकते हैं',
+  'View only': 'केवल देखें',
+  'The owner made this list view-only.': 'मालिक ने इस सूची को केवल-पढ़ने योग्य बनाया है।',
+  'Everyone with the code can edit this list.': 'जिसके पास कोड है वह इस सूची को संपादित कर सकता है।',
+  'In this list': 'इस सूची में',
+  'you + {n}': 'आप + {n}',
+  'just you': 'सिर्फ़ आप',
+  'Stop sharing this copy': 'यह प्रति साझा करना बंद करें',
+  'The code is like a key — only share it with people you want in this list.': 'कोड एक चाबी जैसा है — इसे उन्हीं लोगों को दें जिन्हें आप इस सूची में चाहते हैं।',
+  'Only the owner can change this': 'यह सिर्फ़ मालिक बदल सकता है',
+  'Now view-only for everyone else': 'अब बाकियों के लिए केवल-पढ़ने योग्य',
+  'Everyone with the code can edit': 'जिसके पास कोड है वह संपादित कर सकता है',
+  'Copy code': 'कोड कॉपी करें',
+  'Share': 'साझा करें',
 });
