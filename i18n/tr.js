@@ -405,4 +405,12 @@ I18N.register('tr', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'Tarayıcın Google penceresini engelledi — açılır pencerelere izin verip tekrar dene.',
   'Network problem — check your connection.': 'Ağ sorunu — bağlantını kontrol et.',
   'Something went wrong — try again.': 'Bir şeyler ters gitti — tekrar dene.',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'Çevrimdışısın — internete bağlanıp tekrar dene.',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'Bağlantı yalnızca bir kez çalışır ve bir saat sonra geçersiz olur. Yeni bir şifre seçene kadar mevcut şifren geçerli kalır.',
+  'Email sign-in is switched off for this app right now.': 'E-posta ile giriş bu uygulamada şu anda kapalı.',
+  'Please sign in again to confirm it\'s you.': 'Senin olduğunu doğrulamak için tekrar giriş yap.',
+  'QuickList is busy right now — try again in a minute.': 'QuickList şu anda çok yoğun — bir dakika sonra tekrar dene.',
+  'Something went wrong on our side — try again.': 'Bizim tarafımızda bir şeyler ters gitti — tekrar dene.',
 });

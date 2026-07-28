@@ -403,4 +403,12 @@ I18N.register('zh-Hans', {
   'Your browser blocked the Google window — allow pop-ups and try again.': '浏览器拦截了 Google 窗口 — 请允许弹出窗口后重试。',
   'Network problem — check your connection.': '网络有问题 — 请检查你的连接。',
   'Something went wrong — try again.': '出了点问题 — 请重试。',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': '你当前处于离线状态 — 连接网络后重试。',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': '链接只能使用一次，并且一小时后失效。在你设置新密码之前，现有密码仍然有效。',
+  'Email sign-in is switched off for this app right now.': '本应用目前已关闭邮箱登录。',
+  'Please sign in again to confirm it\'s you.': '请重新登录以确认是你本人。',
+  'QuickList is busy right now — try again in a minute.': 'QuickList 当前请求过多 — 请一分钟后重试。',
+  'Something went wrong on our side — try again.': '我们这边出了点问题 — 请重试。',
 });

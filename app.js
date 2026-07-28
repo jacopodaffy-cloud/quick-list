@@ -802,6 +802,15 @@ async function localSignUp({ username, email, password }) {
 // password" lets anyone with the device confirm which usernames/emails have
 // accounts (enumeration).
 const AUTH_FAIL_MSG = 'Wrong username/email or password — try again.';
+// Sign-in, Google and the reset form all reduce to this when the device is
+// offline: none of them can do anything until there's a connection, and the
+// Firebase code they'd otherwise surface ('network-request-failed') means
+// nothing to the person holding the phone.
+const OFFLINE_MSG = 'You’re offline — connect to the internet and try again.';
+// Strictly `=== false`: an engine that doesn't implement onLine reports
+// undefined, and treating "I don't know" as "offline" would block sign-in on
+// the very devices least able to recover from it.
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 async function localSignIn({ id, password }) {
   const a = Object.values(readAccounts()).find(x => matchUser(x, id));
   if (!a) {
@@ -1477,6 +1486,7 @@ const pwEye = () => `<button type="button" class="pw-eye" data-auth="toggle-pw" 
 function openAccountSheet() {
   if (session) return openProfileSheet();
   const signup = authMode === 'signup';
+  pwFails = 0;                 // a freshly opened sheet is a fresh attempt
   // Sign-in is the one form where re-typing your email every time is pure
   // friction, so the last identifier that actually worked on this device comes
   // back prefilled (never the password). It survives sign-out on purpose —
@@ -1494,8 +1504,8 @@ function openAccountSheet() {
            form's own .id property, so e.target.id stopped matching "auth-form"
            in the submit handler — the form then submitted natively (page reload,
            credentials leaked into the URL) and login silently broke. -->
-      ${fld(idLabel, `name="login" type="${signup ? 'email' : 'text'}" value="${esc(remembered)}" autocomplete="${signup ? 'email' : 'username'}" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" ${signup ? 'inputmode="email"' : ''}`)}
-      ${fld(signup ? tr('Password (8+ characters)') : tr('Password'), `name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" enterkeyhint="${signup ? 'done' : 'go'}"`, pwEye())}
+      ${fld(idLabel, `name="login" type="${signup ? 'email' : 'text'}" value="${esc(remembered)}" autocomplete="${signup ? 'email' : 'username'}" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="${MAX.email}" ${signup || CLOUD_ENABLED ? 'inputmode="email"' : ''}`)}
+      ${fld(signup ? tr('Password (8+ characters)') : tr('Password'), `name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" enterkeyhint="${signup ? 'done' : 'go'}" maxlength="${MAX.pw}"`, pwEye())}
       <p class="caps-hint" id="caps-hint" hidden>${I.warn}<span>${esc(tr('Caps Lock is on'))}</span></p>
       <p class="auth-error" id="auth-error" role="alert"></p>
       <button class="btn btn-c btn-block btn-load" type="submit" id="auth-submit" style="--c:#5A63E0;--on:#fff"><span class="btn-txt">${esc(signup ? tr('Create account') : tr('Sign in'))}</span></button>
@@ -1507,6 +1517,24 @@ function openAccountSheet() {
     <button class="btn btn-ghost btn-block" data-auth="guest">${esc(tr('Continue without an account'))}</button>
     <p class="auth-foot">${I.shield}<span>${esc(CLOUD_ENABLED ? tr('Passwords are handled by Google Firebase — never stored in plain text.') : tr('Passwords are hashed on your device (PBKDF2) — never stored in plain text.'))}</span></p>
   `);
+  // Land the cursor where there is actually something to type: the password
+  // when the address came back prefilled, the address otherwise. Skipped on
+  // touch devices, where forcing focus throws the keyboard over the sheet
+  // before the user has even read it.
+  autoFocusField(remembered ? 'password' : (signup ? 'username' : 'login'));
+}
+/* Focus a named field once the sheet's open transition has started. Pointer-
+   coarse devices (phones) are left alone on purpose: there, the on-screen
+   keyboard would cover the form the instant it appears.
+   setTimeout rather than requestAnimationFrame: rAF is suspended while the page
+   isn't rendering, so a sheet opened from a background tab would come back with
+   no cursor in it at all. */
+function autoFocusField(name) {
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
+  setTimeout(() => {
+    const el = document.querySelector('.sheet [name="' + name + '"]');
+    if (el) try { el.focus(); } catch (e) { }
+  }, 60);
 }
 function openProfileSheet() {
   const isCloud = session.provider === 'cloud';
@@ -1700,6 +1728,7 @@ async function handleAuth(kind) {
   if (kind === 'back-to-signin') { authMode = 'signin'; openAccountSheet(); return; }
   if (kind === 'google') {
     if (!CLOUD_ENABLED) { setAuthError('Google sign-in needs cloud setup (one-time). You can still use a device account below.'); return; }
+    if (isOffline()) { setAuthError(tr(OFFLINE_MSG)); return; }
     const blk = rlBlocked(); if (blk) { setAuthError(rlMessage(blk)); return; }
     setAuthBusy(true);
     try { await doGoogle(); rlReset(); closeSheet(); showHome(false); toast(tr('Signed in with Google')); }
@@ -1768,6 +1797,9 @@ async function handleAuthSubmit(form) {
     if (!f.password) { setAuthError(tr('Enter your password.'), 'password'); return; }
     const blk = rlBlocked(); if (blk) { setAuthError(rlMessage(blk)); return; }
   }
+  // Offline is not a credentials problem: a round trip that can only fail costs
+  // the user a retry AND burns one of their five attempts before the lockout.
+  if (CLOUD_ENABLED && isOffline()) { setAuthError(tr(OFFLINE_MSG)); return; }
   setAuthError(''); setAuthBusy(true);
   try {
     await doEmailAuth(mode, f);
@@ -1780,10 +1812,24 @@ async function handleAuthSubmit(form) {
   catch (e) {
     if (mode === 'signin') rlRecordFail();
     const code = (e && e.code) || '';
-    const pwField = ['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential'].includes(code) || (e && e.message === AUTH_FAIL_MSG);
+    const pwField = AUTH_FAIL_CODES.includes(code) || (e && e.message === AUTH_FAIL_MSG);
     setAuthError(humanAuthError(e), pwField ? 'password' : '');
+    // Two rejected passwords in a row is the point where "try again" stops
+    // being useful advice. Surface the reset link right under the error, where
+    // they are already looking, instead of leaving them to find it themselves.
+    if (pwField && mode === 'signin') offerReset();
   }
   setAuthBusy(false);
+}
+/* After repeated credential failures, promote "Forgot password?" from a quiet
+   link at the bottom of the sheet to a suggestion attached to the error. Only
+   from the second failure on: offering it after one typo is noise. */
+let pwFails = 0;
+function offerReset() {
+  if (++pwFails < 2 || !CLOUD_ENABLED) return;
+  const el = $('#auth-error'); if (!el || el.querySelector('.auth-nudge')) return;
+  el.insertAdjacentHTML('beforeend',
+    `<button type="button" class="link auth-nudge" data-auth="forgot">${esc(tr('Reset your password'))}</button>`);
 }
 /* ---- forgot password ----
    Three deliberate choices here. (1) The sheet does not close on success: a
@@ -1800,12 +1846,14 @@ function openForgotSheet(prefill = '') {
     <h2 class="sheet-title">${esc(tr('Reset your password'))}</h2>
     <p class="sheet-sub">${esc(tr('Enter the email you signed up with and we\'ll send you a link to choose a new password.'))}</p>
     <form id="reset-form" class="auth-form" novalidate>
-      ${fld(tr('Email'), `name="email" type="email" value="${esc(prefill)}" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send"`)}
+      ${fld(tr('Email'), `name="email" type="email" value="${esc(prefill)}" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" maxlength="${MAX.email}"`)}
       <p class="auth-error" id="reset-error" role="alert"></p>
       <button class="btn btn-c btn-block btn-load" type="submit" id="reset-submit" style="--c:#5A63E0;--on:#fff"><span class="btn-txt">${esc(tr('Send reset link'))}</span></button>
     </form>
     <button class="btn btn-ghost btn-block" style="margin-top:8px" data-auth="back-to-signin">${esc(tr('Back to sign in'))}</button>
+    <p class="auth-foot">${I.shield}<span>${esc(tr('The link works once and expires after an hour. Your current password keeps working until you choose a new one.'))}</span></p>
   `);
+  autoFocusField('email');
 }
 function openResetSentSheet(email) {
   resetEmail = email;
@@ -1840,6 +1888,7 @@ function tickResend() {
 async function resendReset() {
   if (!resetEmail || Date.now() < resendAt) return;
   const btn = document.getElementById('resend-btn');
+  if (isOffline()) { toast(tr(OFFLINE_MSG)); return; }
   const blk = resetThrottle.blocked();
   if (blk) { if (btn) { btn.textContent = tr('Too many reset emails. Try again in {t}.').replace('{t}', throttleMins(blk)); btn.disabled = true; btn.classList.add('link-off'); } return; }
   if (btn) { btn.textContent = tr('Sending…'); btn.disabled = true; btn.classList.add('link-off'); }
@@ -1875,6 +1924,9 @@ async function handleResetSubmit(form) {
   // "succeed" silently (the anti-enumeration answer hides real typos).
   if (!email) return fail(tr('Enter the email you signed up with.'));
   if (!EMAIL_RE.test(email) || email.length > MAX.email) return fail(tr('That email address looks wrong.'));
+  // Nothing can be sent without a connection, and "Check your inbox" for a mail
+  // that was never sent is the one outcome this screen must never produce.
+  if (isOffline()) return fail(tr(OFFLINE_MSG));
   // Reset emails cost nothing to request, so without a cap this form can be
   // used to flood someone's inbox from any device.
   const blk = resetThrottle.blocked();
@@ -1913,28 +1965,48 @@ function setAuthBusy(b) {
   if (btn) { btn.disabled = b; btn.classList.toggle('loading', !!b); }
   const g = $('.btn-google'); if (g) g.disabled = !!b;
 }
+/* Firebase codes that mean "those credentials don't work" and MUST all read the
+   same, or the form turns into an account-existence oracle. `invalid-credential`
+   and `invalid-login-credentials` are what a modern project returns once email
+   enumeration protection is on — the older wrong-password / user-not-found pair
+   still comes back from projects with it off. */
+const AUTH_FAIL_CODES = ['auth/wrong-password', 'auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'];
 function humanAuthError(e) {
   const c = (e && e.code) || '';
+  // The phone knows it has no connection before Firebase does, and "check your
+  // connection" is the only useful thing to say — whatever code comes back.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return tr(OFFLINE_MSG);
   const map = {
     'auth/email-already-in-use': 'That email already has an account — try signing in.',
     'auth/invalid-email': 'That email address looks wrong.',
+    'auth/missing-email': 'Enter your email.',
+    'auth/missing-password': 'Enter your password.',
     'auth/weak-password': 'Password needs at least 8 characters.',
     'auth/password-does-not-meet-requirements': 'Password needs at least 8 characters.',
-    // wrong-password / user-not-found / invalid-credential all map to the SAME
-    // message on purpose — see AUTH_FAIL_MSG (account enumeration).
-    'auth/wrong-password': AUTH_FAIL_MSG,
-    'auth/user-not-found': AUTH_FAIL_MSG,
-    'auth/invalid-credential': AUTH_FAIL_MSG,
     'auth/too-many-requests': 'Too many attempts from this device. Wait a moment and try again.',
     'auth/user-disabled': 'This account has been disabled.',
     'auth/popup-closed-by-user': 'Sign-in was cancelled.',
+    'auth/cancelled-popup-request': 'Sign-in was cancelled.',
     'auth/popup-blocked': 'Your browser blocked the Google window — allow pop-ups and try again.',
-    'auth/network-request-failed': 'Network problem — check your connection.',
+    'auth/network-request-failed': OFFLINE_MSG,
+    'auth/timeout': OFFLINE_MSG,
+    'auth/operation-not-allowed': 'Email sign-in is switched off for this app right now.',
+    'auth/requires-recent-login': 'Please sign in again to confirm it\'s you.',
+    'auth/quota-exceeded': 'QuickList is busy right now — try again in a minute.',
+    'auth/internal-error': 'Something went wrong on our side — try again.',
   };
+  AUTH_FAIL_CODES.forEach(k => { map[k] = AUTH_FAIL_MSG; });
   // The map holds English source strings (they ARE the translation keys), so
   // translating happens once, here, at display time — never at module load,
   // where the language isn't known yet.
-  return tr(map[c] || (e && e.message) || 'Something went wrong — try again.');
+  if (map[c]) return tr(map[c]);
+  // An unmapped auth/* code must NOT fall through to e.message: that prints the
+  // raw SDK string ("Firebase: Error (auth/xyz)."), which is untranslatable,
+  // unactionable, and leaks the backend at the worst possible moment. Only a
+  // message we raised ourselves — plain prose, no code — is worth showing.
+  if (/^auth\//.test(c)) return tr('Something went wrong — try again.');
+  const m = e && e.message;
+  return tr(m && !/^Firebase:/.test(m) ? m : 'Something went wrong — try again.');
 }
 function initAuth() {
   if (!CLOUD_ENABLED) return;            // local/guest only — nothing async to do
@@ -2590,6 +2662,20 @@ function openMicHelpSheet() {
    wrapped, so a missing/broken plugin degrades to a visible error hint, never
    a dead button or a crash. */
 const nativeSR = () => (IS_NATIVE && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition) || null;
+
+/* RECORD_AUDIO ships as <uses-permission-sdk-23> so that Android 5.1 users keep
+   getting updates (see variables.gradle) — which means on 5.x the app simply
+   does not hold the permission and the recogniser can never start. Detect that
+   here and treat voice as absent, so those users get no mic button rather than
+   a button that opens a "grant the microphone" sheet with no switch to flip. */
+const androidBelowM = () => {
+  const m = /Android\s+(\d+)/i.exec(navigator.userAgent || '');
+  return !!m && Number(m[1]) < 6;
+};
+/* The single answer to "can this device dictate?", used both to draw the button
+   and to decide which engine drives it. */
+const voiceEngine = () => (nativeSR() && !androidBelowM()) ? 'native' : (SR ? 'web' : null);
+
 let nBase = '', nTimer = 0, nBound = false;
 
 function finishNativeVoice() {
@@ -2664,9 +2750,9 @@ async function toggleVoiceNative(P) {
 }
 
 async function toggleVoice() {
-  const P = nativeSR();
-  if (P) return toggleVoiceNative(P);   // installed app → native recogniser
-  if (!SR) { toast(tr("Voice input isn't supported on this browser")); return; }
+  const engine = voiceEngine();
+  if (engine === 'native') return toggleVoiceNative(nativeSR());   // installed app → native recogniser
+  if (!engine) { toast(tr("Voice input isn't supported on this browser")); return; }
   if (listening) { try { rec && rec.stop(); } catch (e) { } return; }
   if (!(await ensureMic())) return;
 
@@ -4147,7 +4233,7 @@ function init() {
   // The mic shows whenever SOME speech engine exists: Web Speech in browsers,
   // or the native recogniser plugin inside the installed app. Only when
   // neither is available (e.g. Firefox without Web Speech) does it hide.
-  if (!SR && !nativeSR()) $('#mic').style.display = 'none';
+  if (!voiceEngine()) $('#mic').style.display = 'none';
 
   // Text-colour swatches for the formatting bar (same 10-colour identity palette)
   $('#fmt-colors').innerHTML = PALETTE.map(p =>

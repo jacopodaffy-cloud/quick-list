@@ -303,15 +303,24 @@ jobs:
           # POST_NOTIFICATIONS: required on Android 13+ for due-date reminders
           # (@capacitor/local-notifications asks the user at runtime; this only
           # declares the capability — the merger dedupes if the plugin adds it too).
-          # RECORD_AUDIO: required by @capacitor-community/speech-recognition —
-          # the NATIVE recogniser behind the mic button in the installed app
-          # (Android's WebView has no Web Speech API, so the web path can't
-          # work there). This is exactly the condition v57's removal note set
-          # for re-adding it: "only together with a real native plugin, never
-          # on its own". The old upgrade-blocking trap is gone too: minSdk is
-          # now 23, so the permission is requested at RUNTIME on first use,
-          # never at install/update time.
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE" tools:node="remove"/>\n    <uses-permission android:name="android.permission.USE_CREDENTIALS" tools:node="remove"/>\n    <uses-permission android:name="android.permission.DUMP" tools:node="remove"/>\n</manifest>#' "$M"
+          #
+          # RECORD_AUDIO is declared as <uses-permission-sdk-23>, NOT as a plain
+          # <uses-permission>. Two constraints have to hold at once:
+          #   * minSdk must stay 22 — raising it to 23 is what de-listed every
+          #     Android 5.1 model ("no longer supports N devices" in the Console).
+          #   * no NEW install-time permission may appear for users below API 23 —
+          #     that is what produced v56's "some users may be unable to update".
+          # uses-permission-sdk-23 is the element Android provides for exactly
+          # this: the permission exists only on API 23+, where it is a runtime
+          # grant, and is absent below that. The mic works everywhere it can,
+          # and no existing user is asked to re-accept anything.
+          # https://developer.android.com/guide/topics/manifest/uses-permission-sdk-23-element
+          #
+          # The speech plugin's own manifest declares a PLAIN RECORD_AUDIO, which
+          # the merger would otherwise fold back in and undo all of the above —
+          # tools:node="remove" drops it. The two elements are distinct node
+          # types to the merger, so removing one leaves ours untouched.
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission-sdk-23 android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>\n    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove"/>\n    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE" tools:node="remove"/>\n    <uses-permission android:name="android.permission.USE_CREDENTIALS" tools:node="remove"/>\n    <uses-permission android:name="android.permission.DUMP" tools:node="remove"/>\n</manifest>#' "$M"
           echo "=== AndroidManifest.xml ===" ; cat "$M"
 
       - name: Declare hardware features as OPTIONAL (device-support fix)
@@ -362,7 +371,7 @@ jobs:
       - name: Override variables.gradle and version code
         run: |
           cp variables.gradle android/variables.gradle
-          sed -i 's/versionCode 1/versionCode 69/g' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 70/g' android/app/build.gradle
           echo "=== variables.gradle ==="
           cat android/variables.gradle
           echo "=== versionCode ==="
@@ -408,7 +417,7 @@ jobs:
       # is the MERGED one (app + every library). If a library re-introduced
       # android.hardware.microphone as required="true", the app would silently
       # lose every mic-less device again — fail the build instead.
-      - name: Verify hardware features stayed optional in the merged manifest
+      - name: Verify the release cannot lose devices (merged manifest)
         run: |
           MM=$(find android/app/build/intermediates -name AndroidManifest.xml -path '*release*' | head -1)
           # A check that can't find its input must FAIL, not quietly pass. If AGP
@@ -432,7 +441,34 @@ jobs:
             echo "::error::A hardware feature is marked required=true — Play will drop every device without it."
             exit 1
           fi
-          echo "OK: microphone declared, and no hardware feature is required."
+
+          # --- minSdk: the other half of "devices this release reaches" -------
+          # Play compares the new release's minSdk against the live one. Every
+          # bump silently removes a slice of the catalogue (22 → 23 cost 642
+          # models). 22 is the floor every published QuickList has shipped with;
+          # raising it is a product decision, never a side effect of a patch.
+          echo "=== uses-sdk ===" ; grep -o '<uses-sdk[^>]*>' "$MM" || echo "(none)"
+          MIN=$(grep -o 'android:minSdkVersion="[0-9]*"' "$MM" | head -1 | grep -o '[0-9]*')
+          if [ "$MIN" != "22" ]; then
+            echo "::error::minSdkVersion is '$MIN', expected 22. A higher floor de-lists every device below it — that is the 'no longer supports N devices' warning in the Play Console."
+            exit 1
+          fi
+
+          # --- RECORD_AUDIO must be API-23-scoped ----------------------------
+          # A PLAIN <uses-permission> for RECORD_AUDIO is granted at INSTALL time
+          # on API 22, so existing users there are asked to re-accept the update
+          # ("some users may be unable to update", v56). Only the sdk-23 form may
+          # survive the merge.
+          if grep -o '<uses-permission [^>]*>' "$MM" | grep -q 'android.permission.RECORD_AUDIO'; then
+            echo "::error::RECORD_AUDIO is declared as a plain <uses-permission> in the merged manifest — on API 22 that is an install-time grant. The speech plugin's copy was not removed."
+            grep -o '<uses-permission[^>]*RECORD_AUDIO[^>]*>' "$MM"
+            exit 1
+          fi
+          if ! grep -q '<uses-permission-sdk-23[^>]*android.permission.RECORD_AUDIO' "$MM"; then
+            echo "::error::RECORD_AUDIO is missing entirely — the mic cannot work in the installed app."
+            exit 1
+          fi
+          echo "OK: minSdk 22, microphone optional, RECORD_AUDIO scoped to API 23+."
 
       - name: Build release APK (sideload)
         run: |

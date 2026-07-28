@@ -405,4 +405,12 @@ I18N.register('ja', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'ブラウザが Google のウィンドウをブロックしました — ポップアップを許可してもう一度お試しください。',
   'Network problem — check your connection.': 'ネットワークの問題です — 接続をご確認ください。',
   'Something went wrong — try again.': '問題が発生しました — もう一度お試しください。',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'オフラインです — インターネットに接続してもう一度お試しください。',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'リンクは1回だけ有効で、1時間で期限切れになります。新しいパスワードを設定するまでは、現在のパスワードがそのまま使えます。',
+  'Email sign-in is switched off for this app right now.': 'このアプリでは現在、メールでのログインが無効です。',
+  'Please sign in again to confirm it\'s you.': '本人確認のため、もう一度ログインしてください。',
+  'QuickList is busy right now — try again in a minute.': 'QuickList は現在混み合っています — 1分ほどしてからお試しください。',
+  'Something went wrong on our side — try again.': 'こちら側で問題が発生しました — もう一度お試しください。',
 });

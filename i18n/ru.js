@@ -405,4 +405,12 @@ I18N.register('ru', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'Браузер заблокировал окно Google — разрешите всплывающие окна и попробуйте снова.',
   'Network problem — check your connection.': 'Проблема с сетью — проверьте подключение.',
   'Something went wrong — try again.': 'Что-то пошло не так — попробуйте ещё раз.',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'Нет подключения — подключитесь к интернету и попробуйте снова.',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'Ссылка срабатывает один раз и истекает через час. Текущий пароль продолжает работать, пока вы не выберете новый.',
+  'Email sign-in is switched off for this app right now.': 'Вход по электронной почте сейчас отключён в этом приложении.',
+  'Please sign in again to confirm it\'s you.': 'Войдите ещё раз, чтобы подтвердить, что это вы.',
+  'QuickList is busy right now — try again in a minute.': 'QuickList сейчас сильно загружен — попробуйте через минуту.',
+  'Something went wrong on our side — try again.': 'Что-то пошло не так на нашей стороне — попробуйте снова.',
 });

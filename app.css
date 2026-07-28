@@ -943,6 +943,17 @@ body.view-home #scrollbar {
 .auth-error svg, .caps-hint svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 1px; }
 .auth-error:empty { display: none; }
 .caps-hint[hidden] { display: none; }
+/* After a second rejected password the reset link is appended to the error
+   itself. It gets its OWN line (100% basis + wrap) so it never squeezes the
+   message, and sits indented under the text rather than under the warning icon. */
+.auth-error { flex-wrap: wrap; }
+.auth-nudge.auth-nudge {
+  /* padding, not margin, for the vertical gap: it belongs to the tap target,
+     which a bare 18px line of text is far too small to be on a phone. */
+  flex: 1 0 100%; margin: 0 0 0 21px; padding: 7px 0 3px;
+  text-align: left; font-size: 13px; font-weight: 700;
+  color: var(--c); text-decoration: underline; text-underline-offset: 3px;
+}
 
 /* A wrong password should be felt, not hunted for. */
 @keyframes shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-6px) } 40% { transform: translateX(5px) } 60% { transform: translateX(-3px) } 80% { transform: translateX(2px) } }

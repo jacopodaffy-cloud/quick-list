@@ -1,10 +1,21 @@
 ext {
-    // 23 (Android 6.0) — the floor for RUNTIME permissions. Below 23,
-    // permissions are granted at INSTALL time, so adding RECORD_AUDIO (needed
-    // by the native speech plugin) would have re-triggered Play's "users may
-    // be unable to upgrade" block that bit us in v56. At 23+ the mic is asked
-    // for in-app at first use, exactly like the web version.
-    minSdkVersion = 23
+    // 22 (Android 5.1) — the SAME floor every published release has had.
+    //
+    // v66 raised this to 23 to make RECORD_AUDIO a runtime permission (below 23
+    // permissions are granted at INSTALL time, which is what produced v56's
+    // "some users may be unable to update" warning). That worked, but minSdk is
+    // exactly what Play uses to decide which devices a release reaches: going
+    // 22 → 23 de-listed every Android 5.1 model — the "this release no longer
+    // supports 642 devices" message in the Console.
+    //
+    // Both goals are met without the trade-off: minSdk stays at 22 and
+    // RECORD_AUDIO is declared as <uses-permission-sdk-23> (see android.yml),
+    // the element Android provides for precisely this case — the permission
+    // exists only on API 23+, where it is granted at runtime, and is simply
+    // absent on API 22, so those users get no new install-time permission and
+    // no upgrade prompt. Do not raise this without checking Play's device
+    // count first.
+    minSdkVersion = 22
     // Android 16. Play requires a target no more than one year behind the
     // latest release: from 31 Aug 2026 an app still on API 35 can no longer be
     // updated. Compiling against 36 needs AGP >= 8.6, which Capacitor 6 does

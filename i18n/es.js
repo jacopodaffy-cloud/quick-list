@@ -405,4 +405,12 @@ I18N.register('es', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'Tu navegador bloqueó la ventana de Google — permite las ventanas emergentes e inténtalo de nuevo.',
   'Network problem — check your connection.': 'Problema de red — comprueba tu conexión.',
   'Something went wrong — try again.': 'Algo salió mal — inténtalo de nuevo.',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'Estás sin conexión — conéctate a internet e inténtalo de nuevo.',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'El enlace funciona una sola vez y caduca al cabo de una hora. Tu contraseña actual seguirá sirviendo hasta que elijas una nueva.',
+  'Email sign-in is switched off for this app right now.': 'El acceso con email está desactivado en esta aplicación ahora mismo.',
+  'Please sign in again to confirm it\'s you.': 'Vuelve a iniciar sesión para confirmar que eres tú.',
+  'QuickList is busy right now — try again in a minute.': 'QuickList está saturada en este momento — inténtalo dentro de un minuto.',
+  'Something went wrong on our side — try again.': 'Algo ha fallado por nuestra parte — inténtalo de nuevo.',
 });

@@ -403,4 +403,12 @@ I18N.register('nl', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'Je browser blokkeerde het Google-venster — sta pop-ups toe en probeer opnieuw.',
   'Network problem — check your connection.': 'Netwerkprobleem — controleer je verbinding.',
   'Something went wrong — try again.': 'Er ging iets mis — probeer het opnieuw.',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'Je bent offline — maak verbinding met internet en probeer het opnieuw.',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'De link werkt één keer en verloopt na een uur. Je huidige wachtwoord blijft werken tot je een nieuw wachtwoord kiest.',
+  'Email sign-in is switched off for this app right now.': 'Inloggen met e-mail staat momenteel uit voor deze app.',
+  'Please sign in again to confirm it\'s you.': 'Log opnieuw in om te bevestigen dat jij het bent.',
+  'QuickList is busy right now — try again in a minute.': 'QuickList heeft het nu erg druk — probeer het over een minuut opnieuw.',
+  'Something went wrong on our side — try again.': 'Er ging iets mis aan onze kant — probeer het opnieuw.',
 });

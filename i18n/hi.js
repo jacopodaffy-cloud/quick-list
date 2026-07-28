@@ -403,4 +403,12 @@ I18N.register('hi', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'आपके ब्राउज़र ने Google विंडो रोक दी — पॉप-अप की अनुमति देकर फिर कोशिश करें।',
   'Network problem — check your connection.': 'नेटवर्क की समस्या — अपना कनेक्शन जाँचें।',
   'Something went wrong — try again.': 'कुछ गड़बड़ हो गई — फिर कोशिश करें।',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'आप ऑफ़लाइन हैं — इंटरनेट से जुड़ें और फिर से कोशिश करें।',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'यह लिंक सिर्फ एक बार चलता है और एक घंटे बाद खत्म हो जाता है। नया पासवर्ड चुनने तक आपका मौजूदा पासवर्ड चलता रहेगा।',
+  'Email sign-in is switched off for this app right now.': 'इस ऐप में ईमेल से साइन इन अभी बंद है।',
+  'Please sign in again to confirm it\'s you.': 'यह पुष्टि करने के लिए कि यह आप ही हैं, दोबारा साइन इन करें।',
+  'QuickList is busy right now — try again in a minute.': 'QuickList अभी काफ़ी व्यस्त है — एक मिनट बाद कोशिश करें।',
+  'Something went wrong on our side — try again.': 'हमारी तरफ़ से कुछ गलत हो गया — फिर से कोशिश करें।',
 });

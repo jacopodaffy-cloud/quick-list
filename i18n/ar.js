@@ -403,4 +403,12 @@ I18N.register('ar', {
   'Your browser blocked the Google window — allow pop-ups and try again.': 'حجب متصفحك نافذة Google — اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى.',
   'Network problem — check your connection.': 'مشكلة في الشبكة — تحقق من اتصالك.',
   'Something went wrong — try again.': 'حدث خطأ ما — حاول مرة أخرى.',
+
+  /* ---- sign-in / password reset (added v70) ---- */
+  'You’re offline — connect to the internet and try again.': 'أنت غير متصل — اتصل بالإنترنت ثم حاول مرة أخرى.',
+  'The link works once and expires after an hour. Your current password keeps working until you choose a new one.': 'يعمل الرابط مرة واحدة فقط وينتهي بعد ساعة. تظل كلمة المرور الحالية صالحة حتى تختار واحدة جديدة.',
+  'Email sign-in is switched off for this app right now.': 'تسجيل الدخول بالبريد معطّل في هذا التطبيق حاليًا.',
+  'Please sign in again to confirm it\'s you.': 'سجّل الدخول مرة أخرى للتأكد من أنك أنت.',
+  'QuickList is busy right now — try again in a minute.': 'QuickList مزدحم الآن — حاول بعد دقيقة.',
+  'Something went wrong on our side — try again.': 'حدث خطأ من جانبنا — حاول مرة أخرى.',
 });
