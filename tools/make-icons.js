@@ -1,19 +1,193 @@
-/* Generates icon-192.png and icon-512.png (the QuickList "Q" mark) with a
-   hand-rolled PNG encoder — no native deps, so it runs on plain Node.
+/* QuickList app icon — ONE definition, four files.
    Run from the quicklist folder:  node tools/make-icons.js
 
-   The artwork uses the SAME coordinates as icon.svg / icon-maskable.svg (a
-   1024-unit space, authored around the artwork centre 506.5,547.2), so the
-   raster PNGs and the vector icons stay identical. Shapes are rendered from
-   signed-distance functions, which gives clean anti-aliasing at every size.
+   Writes icon.svg, icon-maskable.svg, icon-192.png and icon-512.png. Every one
+   of them is derived from the `ROWS` table below, so the vector and the raster
+   can never drift apart — which is exactly what used to happen when the SVG was
+   hand-edited and the rasteriser's coordinates were mirrored by hand.
 
-   These PNGs are full-bleed and use the MASKABLE scale (0.78), matching
-   icon-maskable.svg: they are tagged maskable in the manifest and are the
-   source that tools/gen_icons.py resizes into the Android launcher icons. */
+   The mark: a white tile holding four list rows (bullet + bar) in red, amber,
+   blue and green. The bars fan open towards the right — each is rotated a
+   little around its own left cap — and their right ends are cut by a leaning
+   curve, so the stack reads as paper curling off the page. A soft drop shadow
+   under each row is what makes the white gaps look like depth rather than
+   padding.
+
+   Rendering, PNG side: shapes are flattened to polylines ONCE and rasterised
+   from their signed distance (negative inside). Distance buys two things a
+   coverage-only rasteriser cannot give for free — clean anti-aliasing at any
+   size, and blurred shadows (a Gaussian blur of a shape is very close to the
+   normal CDF of its distance), with no native dependency to install.
+   ------------------------------------------------------------------------- */
 const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 
+/* ================= geometry (1024-unit tile, shared by every output) ======= */
+const TILE = 1024;
+const BAR_H = 124, HALF = BAR_H / 2;   // bar height, and its cap radius
+const CAP_X = 409;                     // x of the left cap centre = the fan pivot
+const DOT = { cx: 240, r: 60 };        // bullet column
+/* Handles for the cubic that closes the folded end. They are deliberately
+   SHORT: long handles turn the whole end into one soft S, while short ones
+   leave the top and bottom edges quickly, hold a straight bevel across the
+   middle and turn back in — corner, bevel, corner, which is what the mark is. */
+const FOLD = { k1: 22, k2: 18 };
+
+/* Per row: vertical centre, colour, fan angle (deg, clockwise on screen),
+   `tx` = how far the top edge runs past the pivot, `lean` = how far the bottom
+   edge stops short of it. The angles fan symmetrically about the middle so the
+   gaps stay even on the left and open up on the right; `tx` shortens down the
+   stack so the right silhouette curves inward. */
+const ROWS = [
+  { cy: 237, col: '#F2574E', ang: -2.6, tx: 437, lean: 100 },
+  { cy: 420, col: '#F7A62C', ang: -0.87, tx: 435, lean: 100 },
+  { cy: 603, col: '#3D82F0', ang: 0.87, tx: 421, lean: 100 },
+  { cy: 786, col: '#33C495', ang: 2.6, tx: 385, lean: 100 },
+];
+const SHADOW = { dx: 3, dy: 10, sigma: 9, opacity: 0.18, col: [0x0B, 0x12, 0x20] };
+const TILE_TOP = [0xFF, 0xFF, 0xFF], TILE_BOT = [0xF4, 0xF6, 0xF9];
+
+/* The artwork's own bounding box, measured (not guessed) from the flattened
+   geometry further down — the maskable variants centre and scale on it. */
+const MASK_SCALE = 0.80;   // keeps every part inside the maskable safe circle
+
+/* ============================ colour helpers ============================== */
+const hex2rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgb2hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0').toUpperCase()).join('');
+const darken = (h, t) => rgb2hex(hex2rgb(h).map(v => v * (1 - t)));
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const SHADE = 0.09;        // the fold end is this much deeper than the flat part
+
+/* ====================== shapes, in each row's local frame =================
+   Origin = the left cap centre, x along the bar, y down. The contour is walked
+   clockwise on screen: top edge out, the folded end down, bottom edge back, and
+   the left cap around. Both the SVG `d` string and the polyline the rasteriser
+   uses come from this one description. */
+function barContour(r) {
+  const bx = r.tx - r.lean;
+  return {
+    d: `M0 ${-HALF}L${r.tx} ${-HALF}C${r.tx + FOLD.k1} ${-HALF} ${bx + FOLD.k2} ${HALF} ${bx} ${HALF}L0 ${HALF}A${HALF} ${HALF} 0 0 1 0 ${-HALF}Z`,
+    points: (() => {
+      const p = [[0, -HALF], [r.tx, -HALF]];
+      // fold: cubic from (tx,-HALF) to (bx,HALF), horizontal at both ends
+      const c = [[r.tx, -HALF], [r.tx + FOLD.k1, -HALF], [bx + FOLD.k2, HALF], [bx, HALF]];
+      for (let i = 1; i <= 40; i++) {
+        const t = i / 40, u = 1 - t;
+        p.push([
+          u * u * u * c[0][0] + 3 * u * u * t * c[1][0] + 3 * u * t * t * c[2][0] + t * t * t * c[3][0],
+          u * u * u * c[0][1] + 3 * u * u * t * c[1][1] + 3 * u * t * t * c[2][1] + t * t * t * c[3][1],
+        ]);
+      }
+      p.push([0, HALF]);
+      // left cap: half circle from (0,HALF) round through (-HALF,0) to (0,-HALF)
+      for (let i = 1; i < 48; i++) {
+        const a = Math.PI / 2 + (i / 48) * Math.PI;
+        p.push([HALF * Math.cos(a), HALF * Math.sin(a)]);
+      }
+      return p;
+    })(),
+  };
+}
+
+/* Rotation is the row's fan angle; translation puts the pivot on the tile. */
+function rowTransform(r) {
+  const a = r.ang * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return {
+    // local → tile
+    fwd: (x, y) => [CAP_X + x * c - y * s, r.cy + x * s + y * c],
+    // tile → local (the rasteriser's direction)
+    inv: (x, y) => { const dx = x - CAP_X, dy = y - r.cy; return [dx * c + dy * s, -dx * s + dy * c]; },
+  };
+}
+
+const SHAPES = ROWS.map(r => {
+  const bar = barContour(r), t = rowTransform(r);
+  const tilePts = bar.points.map(([x, y]) => t.fwd(x, y));
+  // the bullet's own extremes, so the box is tight rather than padded all round
+  tilePts.push([DOT.cx - DOT.r, r.cy - DOT.r], [DOT.cx + DOT.r, r.cy + DOT.r]);
+  return {
+    row: r, d: bar.d, local: bar.points, inv: t.inv,
+    gradX: [-HALF, r.tx + 12],                        // gradient axis, local x
+    box: bbox(tilePts),
+  };
+});
+function bbox(pts) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return { x0, y0, x1, y1 };
+}
+const ART = (() => {
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const s of SHAPES) {
+    b.x0 = Math.min(b.x0, s.box.x0); b.y0 = Math.min(b.y0, s.box.y0);
+    b.x1 = Math.max(b.x1, s.box.x1); b.y1 = Math.max(b.y1, s.box.y1);
+  }
+  return { ...b, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2 };
+})();
+
+/* ================================== SVG =================================== */
+function svg({ maskable }) {
+  const defs = [
+    `<linearGradient id="qTile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rgb2hex(TILE_TOP)}"/><stop offset="1" stop-color="${rgb2hex(TILE_BOT)}"/></linearGradient>`,
+    ...SHAPES.map((s, i) =>
+      `<linearGradient id="qR${i}" gradientUnits="userSpaceOnUse" x1="${s.gradX[0]}" y1="0" x2="${s.gradX[1]}" y2="0">` +
+      `<stop offset="0" stop-color="${s.row.col}"/><stop offset="1" stop-color="${darken(s.row.col, SHADE)}"/></linearGradient>`),
+    `<filter id="qLift" x="-30%" y="-30%" width="180%" height="190%">` +
+    `<feDropShadow dx="${SHADOW.dx}" dy="${SHADOW.dy}" stdDeviation="${SHADOW.sigma}" flood-color="${rgb2hex(SHADOW.col)}" flood-opacity="${SHADOW.opacity}"/></filter>`,
+  ].join('\n    ');
+
+  // Bottom row first: each row's shadow has to fall ON the row beneath it.
+  const rows = SHAPES.slice().reverse().map(s => {
+    const i = SHAPES.indexOf(s);
+    return `<g filter="url(#qLift)">` +
+      `<circle cx="${DOT.cx}" cy="${s.row.cy}" r="${DOT.r}" fill="${s.row.col}"/>` +
+      `<path transform="translate(${CAP_X} ${s.row.cy}) rotate(${s.row.ang})" d="${s.d}" fill="url(#qR${i})"/></g>`;
+  }).join('\n    ');
+
+  const art = maskable
+    ? `translate(${TILE / 2} ${TILE / 2}) scale(${MASK_SCALE}) translate(${-ART.cx} ${-ART.cy})`
+    : `translate(${(TILE / 2 - ART.cx).toFixed(1)} ${(TILE / 2 - ART.cy).toFixed(1)})`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TILE} ${TILE}" role="img" aria-label="QuickList">
+  <!-- Generated by tools/make-icons.js — edit the geometry there, not here. -->
+  <defs>
+    ${defs}
+  </defs>
+  ${maskable
+      ? `<!-- Full-bleed: the OS applies its own mask, so the tile must reach every edge. -->\n  <rect width="${TILE}" height="${TILE}" fill="url(#qTile)"/>`
+      : `<rect width="${TILE}" height="${TILE}" rx="230" fill="url(#qTile)"/>`}
+  <g transform="${art}">
+    ${rows}
+  </g>
+</svg>
+`;
+}
+
+/* ===================== the bare mark, for the intro ======================
+   `node tools/make-icons.js --mark` prints the inline <svg> that index.html
+   uses for the launch intro: no tile, cropped to the artwork, and one <g> per
+   row so CSS can stagger them in. Re-run it and paste if the geometry above
+   ever changes — index.html is hand-maintained, so this is the one place the
+   mark could drift from the icon. */
+function markSvg() {
+  const w = (ART.x1 - ART.x0).toFixed(1), h = (ART.y1 - ART.y0).toFixed(1);
+  const rows = SHAPES.slice().reverse().map(s => {
+    const i = SHAPES.indexOf(s);
+    return `      <g class="ir ir${i + 1}" filter="url(#qmLift)">` +
+      `<circle cx="${DOT.cx}" cy="${s.row.cy}" r="${DOT.r}" fill="${s.row.col}"/>` +
+      `<path transform="translate(${CAP_X} ${s.row.cy}) rotate(${s.row.ang})" d="${s.d}" fill="url(#qm${i})"/></g>`;
+  }).join('\n');
+  return `    <svg class="intro-glyph" viewBox="${ART.x0.toFixed(1)} ${ART.y0.toFixed(1)} ${w} ${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+${SHAPES.map((s, i) => `        <linearGradient id="qm${i}" gradientUnits="userSpaceOnUse" x1="${s.gradX[0]}" y1="0" x2="${s.gradX[1]}" y2="0"><stop offset="0" stop-color="${s.row.col}"/><stop offset="1" stop-color="${darken(s.row.col, SHADE)}"/></linearGradient>`).join('\n')}
+        <filter id="qmLift" x="-30%" y="-30%" width="180%" height="190%"><feDropShadow dx="${SHADOW.dx}" dy="${SHADOW.dy}" stdDeviation="${SHADOW.sigma}" flood-color="${rgb2hex(SHADOW.col)}" flood-opacity="${SHADOW.opacity}"/></filter>
+      </defs>
+${rows}
+    </svg>`;
+}
+
+/* ================================== PNG =================================== */
 const crcTable = (() => {
   const t = [];
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
@@ -32,8 +206,8 @@ function png(size, draw) {
   for (let y = 0; y < H; y++) {
     raw[y * stride] = 0; // no filter
     for (let x = 0; x < W; x++) {
-      const [r, g, b] = draw(x, y); const o = y * stride + 1 + x * 4;
-      raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; raw[o + 3] = 255;
+      const c = draw(x, y), o = y * stride + 1 + x * 4;
+      raw[o] = Math.round(c[0]); raw[o + 1] = Math.round(c[1]); raw[o + 2] = Math.round(c[2]); raw[o + 3] = 255;
     }
   }
   const ihdr = Buffer.alloc(13);
@@ -44,103 +218,77 @@ function png(size, draw) {
   ]);
 }
 
-/* ---- palette (matches icon.svg) ---- */
-const RED = [0xF4, 0x51, 0x5E], ORANGE = [0xFB, 0xA0, 0x1C], BLUE = [0x2F, 0x6B, 0xF6], PURPLE = [0x7A, 0x4C, 0xF0];
-const TILE_TOP = [0xFF, 0xFF, 0xFF], TILE_BOT = [0xF1, 0xF4, 0xF8];
-// mix(a, b, t) = a·t + b·(1−t)  → returns `a` at t=1, `b` at t=0
-const mix = (a, b, t) => [Math.round(a[0] * t + b[0] * (1 - t)), Math.round(a[1] * t + b[1] * (1 - t)), Math.round(a[2] * t + b[2] * (1 - t))];
-const lerp = (a, b, t) => mix(b, a, t);   // plain a→b interpolation
-
-/* ---- geometry, in artwork space (identical to the SVG) ---- */
-const ART_CX = 506.5, ART_CY = 547.2;      // artwork bounding-box centre
-const SCALE = 0.78;                         // maskable scale, as icon-maskable.svg
-const RING = { cx: 470, cy: 526, r: 332, hw: 53.5, a0: 222.8, sweep: 271.9 };
-const TAIL = { ax: 585.2, ay: 703.5, bx: 776.5, by: 894.8, hw: 59 };
-const ROWS = [
-  { cy: 408.5, col: RED }, { cy: 515.4, col: ORANGE }, { cy: 624.6, col: BLUE },
-];
-const BULLET = { cx: 191, r: 34 };
-const BAR = { x: 270, w: 276, h: 54, rx: 27 };
-/* The Q's colour sweeps around the arc, which a single linear gradient cannot
-   do (it would go muddy where red and blue meet on the right). Both the SVG and
-   this renderer therefore use TWO linear gradients over the same arc, split at
-   ~42.5° and overlapping, so the join lands on orange in both and is invisible.
-   Keep these in step with the <linearGradient> pairs in icon.svg. */
-const GRAD_A = { ax: 226.4, ay: 300.4, bx: 693.1, by: 771.9, from: RED, to: ORANGE, hold: 0.75 };
-const GRAD_B = { ax: 713.6, ay: 751.6, bx: 430, by: 790, from: ORANGE, to: BLUE };
-const SPLIT = 182.5;   // degrees along the sweep where segment B takes over
-
-/* Signed distances (negative = inside). */
-function sdRoundRect(px, py, x, y, w, h, r) {
-  const hx = w / 2, hy = h / 2, cx = x + hx, cy = y + hy;
-  const qx = Math.abs(px - cx) - (hx - r), qy = Math.abs(py - cy) - (hy - r);
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+/* Signed distance to a closed polyline (Inigo Quilez's sdPolygon): nearest
+   segment for the magnitude, a crossing count for the sign. Negative inside. */
+function sdPoly(px, py, pts) {
+  let d = Infinity, s = 1;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const ax = pts[j][0], ay = pts[j][1], bx = pts[i][0], by = pts[i][1];
+    const ex = bx - ax, ey = by - ay, wx = px - ax, wy = py - ay;
+    let t = (wx * ex + wy * ey) / (ex * ex + ey * ey);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const qx = wx - ex * t, qy = wy - ey * t;
+    const dd = qx * qx + qy * qy; if (dd < d) d = dd;
+    const c1 = py >= ay, c2 = py < by, c3 = ex * wy > ey * wx;
+    if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
+  }
+  return s * Math.sqrt(d);
 }
-const sdCircle = (px, py, cx, cy, r) => Math.hypot(px - cx, py - cy) - r;
-/* Capsule: the tail, and the round caps of the arc. */
-function sdSegment(px, py, ax, ay, bx, by, hw) {
-  const vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;
-  const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / (vx * vx + vy * vy)));
-  return Math.hypot(px - (ax + vx * t), py - (ay + vy * t)) - hw;
-}
-/* Arc with round caps: inside the angular sweep it is the distance to the
-   circle band; outside it, the distance to whichever end cap is nearer. */
-function sdArc(px, py, a) {
-  const dx = px - a.cx, dy = py - a.cy;
-  let ang = Math.atan2(dy, dx) * 180 / Math.PI; if (ang < 0) ang += 360;
-  let rel = (ang - a.a0) % 360; if (rel < 0) rel += 360;
-  if (rel <= a.sweep) return Math.abs(Math.hypot(dx, dy) - a.r) - a.hw;
-  const rad = d => d * Math.PI / 180;
-  const p0x = a.cx + a.r * Math.cos(rad(a.a0)), p0y = a.cy + a.r * Math.sin(rad(a.a0));
-  const p1x = a.cx + a.r * Math.cos(rad(a.a0 + a.sweep)), p1y = a.cy + a.r * Math.sin(rad(a.a0 + a.sweep));
-  return Math.min(Math.hypot(px - p0x, py - p0y), Math.hypot(px - p1x, py - p1y)) - a.hw;
-}
-/* Project a point onto a gradient axis and read off its colour. */
-function gradAt(px, py, g) {
-  const vx = g.bx - g.ax, vy = g.by - g.ay;
-  let t = ((px - g.ax) * vx + (py - g.ay) * vy) / (vx * vx + vy * vy);
-  t = Math.max(0, Math.min(1, t));
-  if (g.hold) t = Math.min(1, t / g.hold);   // reach `to` early, then hold it
-  return lerp(g.from, g.to, t);
-}
-/* Which of the two gradients applies depends on how far round the sweep the
-   point sits — that is what makes the result read as a conic sweep. */
-function ringColour(px, py) {
-  let ang = Math.atan2(py - RING.cy, px - RING.cx) * 180 / Math.PI; if (ang < 0) ang += 360;
-  let rel = (ang - RING.a0) % 360; if (rel < 0) rel += 360;
-  // Round caps bulge PAST the sweep, so a cap pixel can land in the gap and
-  // read as rel≈359 — which would flip the start cap to the blue segment.
-  // Snap anything outside the sweep to whichever end it actually belongs to.
-  if (rel > RING.sweep) rel = (rel - RING.sweep) < (360 - rel) ? RING.sweep : 0;
-  return gradAt(px, py, rel <= SPLIT ? GRAD_A : GRAD_B);
-}
+/* A Gaussian blur of a shape ≈ the normal CDF of its signed distance. The
+   logistic curve is within ~1% of that CDF and costs one exp(). */
+const blurAlpha = (d, sigma) => 1 / (1 + Math.exp(1.702 * d / sigma));
 
 function icon(size) {
-  const s = size / 1024;                       // device px per design unit
-  const aaDesign = 0.6 / s;                    // ~1.2px feather, in design units
-  const aa = aaDesign / SCALE;                 // …expressed in artwork units
-  const cover = d => Math.min(1, Math.max(0, 0.5 - d / (2 * aa)));
-  return png(size, (x, y) => {
-    const px = (x + 0.5) / s, py = (y + 0.5) / s;          // design space
-    const qx = (px - 512) / SCALE + ART_CX;                 // artwork space
-    const qy = (py - 512) / SCALE + ART_CY;
+  const unit = TILE / size;                       // tile units per device pixel
+  const cover = d => { const v = 0.5 - d / unit; return v < 0 ? 0 : v > 1 ? 1 : v; };
+  // Every PNG is full-bleed and uses the maskable framing: they are tagged
+  // "any maskable" in the manifest and tools/gen_icons.py resizes icon-512.png
+  // into the Android launcher set, which the OS masks itself.
+  const toArt = (x, y) => [(x - TILE / 2) / MASK_SCALE + ART.cx, (y - TILE / 2) / MASK_SCALE + ART.cy];
+  const margin = SHADOW.sigma * 3 + Math.max(SHADOW.dx, SHADOW.dy);
 
-    let col = lerp(TILE_TOP, TILE_BOT, py / 1024);          // full-bleed tile
-    let cv = cover(sdArc(qx, qy, RING));
-    if (cv > 0) col = mix(ringColour(qx, qy), col, cv);
-    for (const r of ROWS) {
-      cv = cover(sdCircle(qx, qy, BULLET.cx, r.cy, BULLET.r));
-      if (cv > 0) col = mix(r.col, col, cv);
-      cv = cover(sdRoundRect(qx, qy, BAR.x, r.cy - BAR.h / 2, BAR.w, BAR.h, BAR.rx));
-      if (cv > 0) col = mix(r.col, col, cv);
+  return png(size, (x, y) => {
+    const tx = (x + 0.5) * unit, ty = (y + 0.5) * unit;
+    let col = lerp(TILE_TOP, TILE_BOT, ty / TILE);
+    const [ax, ay] = toArt(tx, ty);
+    const aaScale = MASK_SCALE;                   // distances below are artwork units
+
+    for (let i = SHAPES.length - 1; i >= 0; i--) {  // bottom row first, as in the SVG
+      const s = SHAPES[i], b = s.box;
+      if (ax < b.x0 - margin || ax > b.x1 + margin || ay < b.y0 - margin || ay > b.y1 + margin) continue;
+      const dist = (px, py) => {
+        const [lx, ly] = s.inv(px, py);
+        const bar = sdPoly(lx, ly, s.local);
+        const dot = Math.hypot(px - DOT.cx, py - s.row.cy) - DOT.r;
+        return { d: Math.min(bar, dot), lx, bar, dot };
+      };
+      // shadow: the same silhouette, offset and blurred, painted behind
+      const sh = dist(ax - SHADOW.dx, ay - SHADOW.dy).d;
+      const sa = SHADOW.opacity * blurAlpha(sh, SHADOW.sigma);
+      if (sa > 0.002) col = lerp(col, SHADOW.col, sa);
+
+      const here = dist(ax, ay);
+      const cv = cover(here.d * aaScale);
+      if (cv > 0) {
+        // The bullet is a flat fill; only the bar carries the fold gradient.
+        let paint = hex2rgb(s.row.col);
+        if (here.bar <= here.dot) {
+          const t = (here.lx - s.gradX[0]) / (s.gradX[1] - s.gradX[0]);
+          paint = lerp(paint, hex2rgb(darken(s.row.col, SHADE)), t < 0 ? 0 : t > 1 ? 1 : t);
+        }
+        col = lerp(col, paint, cv);
+      }
     }
-    cv = cover(sdSegment(qx, qy, TAIL.ax, TAIL.ay, TAIL.bx, TAIL.by, TAIL.hw));
-    if (cv > 0) col = mix(PURPLE, col, cv);                 // the tail sits on top
     return col;
   });
 }
 
+/* ================================= write ================================== */
+if (process.argv.includes('--mark')) { console.log(markSvg()); return; }
 const dir = path.join(__dirname, '..');
+fs.writeFileSync(path.join(dir, 'icon.svg'), svg({ maskable: false }));
+fs.writeFileSync(path.join(dir, 'icon-maskable.svg'), svg({ maskable: true }));
 fs.writeFileSync(path.join(dir, 'icon-192.png'), icon(192));
 fs.writeFileSync(path.join(dir, 'icon-512.png'), icon(512));
-console.log('Wrote icon-192.png and icon-512.png');
+console.log('artwork bbox', JSON.stringify(ART));
+console.log('Wrote icon.svg, icon-maskable.svg, icon-192.png, icon-512.png');

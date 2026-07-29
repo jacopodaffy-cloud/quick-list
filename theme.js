@@ -31,4 +31,14 @@
     root.setAttribute('lang', lang);
     root.setAttribute('dir', RTL[base] ? 'rtl' : 'ltr');
   } catch (e) { /* never block boot on a theme read */ }
+
+  /* The launch intro covers the whole screen until app.js's endIntro() takes it
+     down. If app.js never gets that far — a failed load, a throw before init()
+     finishes — nothing else would ever remove it and the app would look frozen
+     behind a splash. This timer is the guarantee that cannot happen, and it is
+     deliberately in the file that runs first and has no dependencies. */
+  setTimeout(function () {
+    var el = document.getElementById('intro');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }, 4000);
 })();

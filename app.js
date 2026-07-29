@@ -21,7 +21,7 @@
 // Keep in lockstep with versionCode in .github/workflows/android.yml — bump BOTH
 // every release (see PRD "Bump every release"), or installed apps stop noticing
 // new versions.
-const APP_VERSION_CODE = 69;
+const APP_VERSION_CODE = 71;
 
 // The public home of the web app — used for the update wall and for share links
 // (inside the APK location.origin is https://localhost, never usable in a link).
@@ -4349,10 +4349,32 @@ function init() {
   if (!settings.seenTour) {
     let joining = false;
     try { joining = !!new URLSearchParams(location.search).get('join'); } catch (e) { }
-    if (freshInstall && !joining) setTimeout(openTour, 450);   // let home paint first
+    if (freshInstall && !joining) setTimeout(openTour, INTRO_MIN_MS + 450);   // after the intro clears
     else { settings.seenTour = true; saveSettings(); }
   }
+
+  endIntro();   // home is built — hand the screen over
 }
+/* The launch intro (markup in index.html) covers the boot so the first frame is
+   the brand rather than a half-built home. It comes down as soon as the app is
+   ready, but never before the animation has had time to play — otherwise a warm
+   start would flash it for two frames, which looks like a glitch rather than an
+   intro. theme.js keeps an independent fallback timer for the case where this
+   is never reached at all. */
+const INTRO_MIN_MS = 1450;
+function endIntro() {
+  const el = document.getElementById('intro');
+  if (!el) return;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // performance.now() is ms since navigation start — i.e. how long the intro
+  // has actually been on screen, whatever made boot slow.
+  const wait = Math.max(0, (reduce ? 450 : INTRO_MIN_MS) - performance.now());
+  setTimeout(() => {
+    el.classList.add('gone');
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 420);
+  }, wait);
+}
+
 /* Boot once the saved language is loaded, so the first paint is already
    translated (no flash of English). A failed or missing resource file must
    never stop the app: I18N.boot() resolves either way, and the `catch` here is
