@@ -8,6 +8,7 @@
     "ignore": [
       "firebase.json",
       "**/.*",
+      "**/.*/**",
       "**/node_modules/**",
       "*.keystore",
       "*.jks",
@@ -22,7 +23,10 @@
       "twa-manifest.json",
       "package.json",
       "google-services.json",
-      "skills-lock.json"
+      "skills-lock.json",
+      "firestore.rules",
+      "*.jpg",
+      "*.jpeg"
     ],
     "rewrites": [
       {
